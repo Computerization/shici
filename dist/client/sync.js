@@ -1,6 +1,6 @@
 const storageKey = "shici-sync-v1";
 const cloudAvailable = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && location.protocol === "https:";
-const invitation = "在其他设备用同一个 ChatGPT 账号打开拾词。启用后会同步生词、联想图、查询和练习记录。";
+const invitation = "在其他设备用同一个 ChatGPT 账号打开拾词。启用后会同步生词、词书计划、联想图、查询和练习记录。";
 
 function readPreferences() {
   try {
@@ -83,7 +83,8 @@ export function createSync(getData, handleData, onStatus) {
       if (!prefs.enabled) return;
       if (prefs.revision === null) {
         const local = getData();
-        const hasLocal = Boolean(local.words.length || local.history.length || Object.keys(local.learning.days).length || prefs.dirty);
+        const hasBooks = local.wordbooks?.some(book => !book.source || book.plan || book.learned.length);
+        const hasLocal = Boolean(local.words.length || local.history.length || Object.keys(local.learning.days).length || hasBooks || prefs.dirty);
         if (!remote.data) await push(remote.revision);
         else if (!hasLocal || JSON.stringify(local) === JSON.stringify(remote.data)) applyRemote(remote);
         else {

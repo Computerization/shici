@@ -3,6 +3,9 @@ import { drawPreview, prepareImage, recognizeWords } from "./scan.js";
 import { checkIn, correctPractice, dailyPlan, dayKey, learningState, recordPractice } from "./learning.js";
 import { renderStudy } from "./study.js";
 import { createSync } from "./sync.js";
+import { mountLibrary } from "./library.js";
+import { readWordbooks } from "./wordbooks.js";
+import { mnemonicFor } from "./mnemonics.js";
 
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -10,7 +13,7 @@ const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 const key = "shici-wordbook-v1";
-const labels = { lookup: "查单词", book: "生词簿", today: "今日学习", quiz: "考词练习" };
+const labels = { lookup: "查单词", book: "生词簿", books: "词书计划", today: "今日学习", quiz: "考词练习" };
 const tiers = [
   { id: "hang", name: "夯", range: "0 次" },
   { id: "top", name: "顶级", range: "1 次" },
@@ -46,6 +49,15 @@ let reminders = storedValue(reminderPreference) === "on";
 let todaySignature;
 let notifying = false;
 const sync = createSync(() => state, receiveSync, updateSyncStatus);
+const library = mountLibrary($("#wordbooks-panel"), $("#library-dialog"), {
+  getBooks: () => state.wordbooks,
+  commit, safe, icon, search: searchWord, speak, toast, save: saveEntry,
+  lookup(word) {
+    if (location.hash === "#lookup") return lookup(word);
+    window.addEventListener("hashchange", () => { void lookup(word); }, { once: true });
+    location.hash = "lookup";
+  },
+});
 
 function storedValue(name) {
   try { return localStorage.getItem(name); } catch { return null; }
@@ -64,6 +76,7 @@ function normalizedState(stored) {
     words: Array.isArray(stored.words) ? stored.words : [],
     history: Array.isArray(stored.history) ? stored.history : [],
     learning: learningState(stored.learning),
+    wordbooks: readWordbooks(stored.wordbooks),
   };
 }
 
@@ -90,6 +103,7 @@ function commit(message) {
   renderCounts();
   if (!saved) toast("浏览器无法保存数据，本次修改只保留在当前页面。");
   else if (message) toast(message);
+  return saved;
 }
 
 function receiveSync(data) {
@@ -101,6 +115,7 @@ function receiveSync(data) {
   renderResult();
   if (location.hash === "#today") renderToday();
   if (location.hash === "#book") renderBook();
+  if (location.hash === "#books") void library.render();
   if (location.hash === "#quiz" && !quiz) renderQuiz();
   return true;
 }
@@ -195,6 +210,7 @@ function route() {
   $("#page-label").textContent = labels[page];
   document.title = `${labels[page]} · 拾词`;
   if (page === "book") renderBook();
+  if (page === "books") void library.render();
   if (page === "quiz") renderQuiz();
   if (page === "today") renderToday();
 }
@@ -231,6 +247,8 @@ function renderResult() {
   const entry = currentResult;
   if (!entry) return;
   const saved = state.words.some(item => item.word === entry.word);
+  const { root, sound, related, note } = mnemonicFor(entry);
+  const aids = root || sound || related.length || note;
   lookupPanel.innerHTML = `
     <div class="panel-heading">
       <div>
@@ -245,7 +263,22 @@ function renderResult() {
     </div>
     ${entry.lemma && entry.lemma !== entry.word ? `<p class="panel-message">词形原形 · ${safe(entry.lemma)}</p>` : ""}
     <p class="meaning-list">${safe(entry.meaning)}</p>
-    ${entry.example ? `<p class="example-sentence" lang="en">${safe(entry.example)}</p>` : ""}`;
+    ${entry.example ? `<p class="example-sentence" lang="en">${safe(entry.example)}</p>` : ""}
+    <section class="memory-aids" aria-labelledby="mnemonics-title">
+      <div class="aid-heading"><h3 id="mnemonics-title">辅助记忆</h3><button class="text-button" type="button" data-mnemonic="${safe(entry.word)}">${note ? "编辑我的助记" : "写一条助记"}</button></div>
+      ${root ? `<div><strong>词根与构词</strong><p>${safe(root)}</p></div>` : ""}
+      ${sound ? `<div><strong>中文谐音联想</strong><p>${safe(sound)}<small> · 发音以朗读为准</small></p></div>` : ""}
+      ${related.length ? `<div><strong>关联词</strong><div class="aid-links">${related.map(word => `<button class="chip" type="button" data-word="${safe(word)}">${safe(word)}</button>`).join("")}</div></div>` : ""}
+      ${note ? `<div><strong>我的助记</strong><p>${safe(note)}</p></div>` : ""}
+      ${aids ? "" : '<p class="muted">可以把你想到的词根、画面或联想记在这里。</p>'}
+    </section>`;
+}
+
+function saveEntry(entry) {
+  if (!entry || state.words.some(word => word.word === entry.word)) return;
+  state.words.unshift({ ...entry, attempts: 0, correct: 0 });
+  commit("已加入生词簿");
+  renderResult();
 }
 
 async function lookup(input) {
@@ -345,11 +378,13 @@ function renderBookRows(filter) {
 
 function openEditor(word = "") {
   const entry = state.words.find(item => item.word === word);
+  const reference = entry ?? (currentResult?.word === word ? currentResult : undefined);
   editingWord = entry?.word;
   $("#dialog-title").textContent = entry ? "编辑生词" : "添加生词";
   $("#editor-word").value = word;
-  $("#editor-meaning").value = entry?.meaning ?? "";
-  $("#editor-aliases").value = entry?.aliases?.join("；") ?? "";
+  $("#editor-meaning").value = reference?.meaning ?? "";
+  $("#editor-aliases").value = reference?.aliases?.join("；") ?? "";
+  $("#editor-mnemonic").value = reference?.mnemonic ?? "";
   imageRevision++;
   imagePending = false;
   editingImage = entry?.association;
@@ -420,7 +455,11 @@ function editWord(event) {
     return;
   }
   const index = state.words.findIndex(entry => entry.word === editingWord);
-  const entry = { ...state.words[index], word, meaning, aliases: meaningParts($("#editor-aliases").value) };
+  const reference = currentResult?.word === word ? currentResult : undefined;
+  const entry = { ...(state.words[index] ?? reference), word, meaning, aliases: meaningParts($("#editor-aliases").value) };
+  const mnemonic = $("#editor-mnemonic").value.trim();
+  if (mnemonic) entry.mnemonic = mnemonic;
+  else delete entry.mnemonic;
   if (isAssociation(editingImage)) entry.association = editingImage;
   else delete entry.association;
   if (editingWord && word !== editingWord) {
@@ -622,7 +661,30 @@ historyPanel.addEventListener("click", event => {
 
 const imageInput = $("#image-input");
 const dropZone = $("#drop-zone");
+const pasteImage = $("#paste-image");
+const uploadActions = $("#upload-actions");
 dropZone.addEventListener("click", () => imageInput.click());
+pasteImage.addEventListener("paste", event => {
+  event.preventDefault();
+  const clipboard = event.clipboardData;
+  if (!clipboard) return;
+  const file = [...clipboard.files].find(item => item.type.startsWith("image/"))
+    ?? [...clipboard.items].find(item => item.type.startsWith("image/"))?.getAsFile();
+  pasteImage.value = "";
+  if (file) {
+    void scanImage(file);
+    return;
+  }
+  const text = normalizeWord(clipboard.getData("text/plain"));
+  if (text.length <= 100 && isEnglish(text)) void lookup(text);
+  else toast("剪贴板里没有可识别的截图。请先复制图片再粘贴。");
+});
+pasteImage.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  if (pasteImage.value.trim()) void lookup(pasteImage.value);
+  pasteImage.value = "";
+});
 imageInput.addEventListener("change", () => {
   scanImage(imageInput.files[0]);
   imageInput.value = "";
@@ -636,14 +698,16 @@ $("#scan-example").addEventListener("click", async () => {
     toast("示例图片暂时无法加载。");
   }
 });
-dropZone.addEventListener("dragover", event => {
+uploadActions.addEventListener("dragover", event => {
   event.preventDefault();
-  dropZone.classList.add("dragover");
+  uploadActions.classList.add("dragover");
 });
-dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
-dropZone.addEventListener("drop", event => {
+uploadActions.addEventListener("dragleave", event => {
+  if (!uploadActions.contains(event.relatedTarget)) uploadActions.classList.remove("dragover");
+});
+uploadActions.addEventListener("drop", event => {
   event.preventDefault();
-  dropZone.classList.remove("dragover");
+  uploadActions.classList.remove("dragover");
   scanImage(event.dataTransfer.files[0]);
 });
 
@@ -654,6 +718,10 @@ document.addEventListener("click", event => {
   if (word) lookup(word);
   if (audible) speak(audible);
   if (edit) openEditor(edit);
+  if (button.dataset.mnemonic) {
+    openEditor(button.dataset.mnemonic);
+    $("#editor-mnemonic").focus();
+  }
   if (remove && confirm(`从生词簿移除 “${remove}”？`)) {
     state.words = state.words.filter(entry => entry.word !== remove);
     commit("已移除生词");
@@ -667,17 +735,13 @@ document.addEventListener("click", event => {
   }
   switch (button.id) {
     case "save-result":
-      if (currentResult && !state.words.some(entry => entry.word === currentResult.word)) {
-        state.words.unshift({ ...currentResult, attempts: 0, correct: 0 });
-        commit("已加入生词簿");
-        renderResult();
-      }
+      saveEntry(currentResult);
       break;
     case "close-scan":
       scanRevision++;
       scan = null;
       scanPanel.hidden = true;
-      dropZone.focus();
+      pasteImage.focus();
       break;
     case "start-quiz":
       if (state.words.length) startQuiz(state.words);
@@ -802,6 +866,7 @@ window.addEventListener("storage", event => {
   if (location.hash === "#book") renderBook();
   if (location.hash === "#quiz" && !quiz) renderQuiz();
   if (location.hash === "#today") renderToday();
+  if (location.hash === "#books") void library.render();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;

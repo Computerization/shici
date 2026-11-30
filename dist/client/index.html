@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172f26">
+  <meta name="theme-color" content="#f8faf9">
   <meta name="description" content="拾词 · 英汉查词、图片识词、生词收藏与中文释义练习。">
   <title>拾词 · Wordbook</title>
   <link rel="stylesheet" href="style.css">
@@ -30,13 +30,13 @@
     <aside class="sidebar">
       <a class="brand" href="#lookup" aria-label="拾词首页">
         <span class="brand-icon"><svg><use href="#i-book"></use></svg></span>
-        <span class="brand-copy"><strong>拾词</strong><small>WORDBOOK</small></span>
+        <span class="brand-copy"><strong>拾词</strong></span>
       </a>
       <div class="nav-area">
-        <p class="nav-label">学习空间</p>
         <nav aria-label="学习空间">
           <a href="#lookup" data-nav="lookup"><svg><use href="#i-search"></use></svg><span>查单词</span></a>
           <a href="#book" data-nav="book"><svg><use href="#i-bookmark"></use></svg><span>生词簿</span></a>
+          <a href="#books" data-nav="books"><svg><use href="#i-book"></use></svg><span>词书</span></a>
           <a href="#today" data-nav="today"><svg><use href="#i-clock"></use></svg><span>今日学习</span></a>
           <a href="#quiz" data-nav="quiz"><svg><use href="#i-practice"></use></svg><span>考词练习</span></a>
         </nav>
@@ -60,9 +60,8 @@
         <section id="page-lookup" class="page" aria-labelledby="lookup-title">
           <div class="hero">
             <div class="hero-copy">
-              <p class="eyebrow">ENGLISH DICTIONARY</p>
               <h1 id="lookup-title">查单词</h1>
-              <p>输入英文单词，或从图片中拾起标记的生词。</p>
+              <p>输入英文查释义，或粘贴阅读截图识别标记词。</p>
             </div>
           </div>
           <div class="action-grid">
@@ -78,9 +77,11 @@
             <section class="card input-card">
               <div class="card-top"><span class="tile-icon wheat"><svg><use href="#i-image"></use></svg></span><div><h2>图片识词</h2><p>优先提取高亮或下划线标记的英文词。</p></div></div>
               <input id="image-input" class="sr-only" tabindex="-1" type="file" accept="image/png,image/jpeg,image/webp,image/bmp">
-              <div class="upload-actions">
-                <button type="button" class="drop-zone" id="drop-zone"><svg><use href="#i-upload"></use></svg><span><strong>选择图片</strong><span class="drop-detail">或拖拽到这里</span><small>PNG、JPG、WEBP、BMP</small></span></button>
-                <button type="button" class="text-button" id="scan-example">试用示例</button>
+              <div class="upload-actions" id="upload-actions">
+                <label for="paste-image" class="sr-only">粘贴截图</label>
+                <textarea id="paste-image" rows="2" maxlength="100" placeholder="点击此处，按 Ctrl+V 或 ⌘V 粘贴截图" aria-describedby="paste-hint"></textarea>
+                <div class="upload-toolbar"><button type="button" class="text-button" id="drop-zone"><svg><use href="#i-upload"></use></svg>选择图片</button>
+                  <span id="paste-hint">也可拖入图片</span><button type="button" class="text-button" id="scan-example">试用示例</button></div>
               </div>
             </section>
           </div>
@@ -92,15 +93,19 @@
           </section>
         </section>
         <section id="page-book" class="page" aria-labelledby="book-title" hidden>
-          <div class="page-heading book-masthead"><div><p class="eyebrow">MY COLLECTION</p><h1 id="book-title">生词簿</h1><p id="book-summary">共 0 个生词</p></div><button type="button" class="secondary" id="add-word"><svg><use href="#i-plus"></use></svg>手动添加</button></div>
+          <div class="page-heading"><div><h1 id="book-title">生词簿</h1><p id="book-summary">共 0 个生词</p></div><button type="button" class="secondary" id="add-word"><svg><use href="#i-plus"></use></svg>手动添加</button></div>
           <div class="card book-card" id="book-panel"></div>
         </section>
+        <section id="page-books" class="page" aria-labelledby="wordbooks-title" hidden>
+          <div class="page-heading"><div><h1 id="wordbooks-title">词书计划</h1><p>导入自己的词表，把词量均分到学习日。</p></div><button type="button" class="primary" id="open-library-editor"><svg><use href="#i-plus"></use></svg>新增词书</button></div>
+          <div id="wordbooks-panel"></div>
+        </section>
         <section id="page-today" class="page" aria-labelledby="today-title" hidden>
-          <div class="page-heading today-masthead"><div><p class="eyebrow">DAILY STUDY</p><h1 id="today-title">今日学习</h1><p>先复习到期词，再学新词。</p></div></div>
+          <div class="page-heading"><div><h1 id="today-title">今日学习</h1><p>先复习到期词，再学新词。</p></div></div>
           <div id="study-panel"></div>
         </section>
         <section id="page-quiz" class="page" aria-labelledby="quiz-title" hidden>
-          <div class="page-heading quiz-masthead"><div><p class="eyebrow">RECALL PRACTICE</p><h1 id="quiz-title">考词练习</h1><p>看英文，回忆中文释义。</p></div></div>
+          <div class="page-heading"><div><h1 id="quiz-title">考词练习</h1><p>看英文，回忆中文释义。</p></div></div>
           <div id="quiz-panel" class="card quiz-card"></div>
         </section>
       </div>
@@ -115,6 +120,8 @@
       <textarea id="editor-meaning" rows="3" maxlength="400" required placeholder="例如：有韧性的；能恢复的"></textarea>
       <label for="editor-aliases">也可接受的答案 <span class="muted">（选填）</span></label>
       <input id="editor-aliases" maxlength="400" placeholder="用逗号或分号分隔">
+      <label for="editor-mnemonic">我的助记 <span class="muted">（选填）</span></label>
+      <input id="editor-mnemonic" maxlength="240">
       <div class="association-editor">
         <label for="editor-image">初学联想图 <span class="muted">（选填）</span></label>
         <input type="file" id="editor-image" accept="image/png,image/jpeg,image/webp">
@@ -122,6 +129,20 @@
       </div>
       <p id="editor-error" class="form-error" role="alert" hidden></p>
       <button type="submit" class="primary">保存生词</button>
+    </form>
+  </dialog>
+  <dialog id="library-dialog" class="word-dialog library-dialog" aria-labelledby="library-title">
+    <form id="library-form">
+      <div class="dialog-heading"><h2 id="library-title">新增词书</h2><button type="button" id="close-library-editor" class="icon-button" aria-label="关闭"><svg><use href="#i-close"></use></svg></button></div>
+      <label for="library-name">词书名称</label>
+      <input id="library-name" name="name" maxlength="60" required placeholder="例如 SAT 高频词">
+      <label for="library-file">导入 PDF、TXT 或 CSV <span class="muted">（选填）</span></label>
+      <input type="file" id="library-file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv">
+      <label for="library-draft">词表</label>
+      <textarea id="library-draft" rows="7" required aria-describedby="draft-hint" placeholder="resilient&#10;tenuous, 薄弱的"></textarea>
+      <p class="settings-note" id="draft-hint">每行一个英文词。可用逗号或制表符接中文释义。</p>
+      <p id="library-file-status" class="panel-message" role="status"></p>
+      <button type="submit" class="primary">保存词书</button>
     </form>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
