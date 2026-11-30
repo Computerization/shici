@@ -376,6 +376,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .top-avatar { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; }
 .avatar {
   --size: 35px;
+  --portrait-image: url("assets/wardrobe-avatars.jpg");
+  --portrait-scale: 200%;
   position: relative; display: inline-grid; place-items: center; isolation: isolate;
   width: var(--size); height: var(--size); border-radius: 50%; flex: none;
   background: #40363c; box-shadow: 0 0 0 1px #fff3;
@@ -385,40 +387,89 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
   position: relative; z-index: 1;
 }
 .avatar-portrait::before { content: ""; position: absolute; inset: 0; }
-.avatar-portrait::before, .portrait-art {
-  background-image: url("assets/wardrobe-avatars.jpg"); background-repeat: no-repeat;
-  background-size: 200% 200%; background-position: var(--portrait-position, 0 0);
+.avatar-portrait::before, .portrait-art::before {
+  background-image: var(--portrait-image, url("assets/wardrobe-avatars.jpg")); background-repeat: no-repeat;
+  background-size: var(--portrait-scale, 200%) var(--portrait-scale, 200%); background-position: var(--portrait-position, 0 0);
 }
 :is([data-avatar="owl"], [data-art="owl"]) { --portrait-position: 100% 0; }
 :is([data-avatar="rabbit"], [data-art="rabbit"]) { --portrait-position: 0 100%; }
 :is([data-avatar="fox"], [data-art="fox"]) { --portrait-position: 100% 100%; }
-.avatar[data-frame]:not([data-frame="plain"]) .avatar-portrait { width: 89%; height: 89%; border: 1px solid #141318; }
-.avatar[data-frame]:not([data-frame="plain"])::before {
-  content: ""; position: absolute; inset: -5%; z-index: 0; border-radius: inherit; background: var(--avatar-frame);
+:is(.avatar, .portrait-art):not([data-avatar="cat"], [data-avatar="owl"], [data-avatar="rabbit"], [data-avatar="fox"], [data-art="cat"], [data-art="owl"], [data-art="rabbit"], [data-art="fox"]) {
+  --portrait-image: url("assets/wardrobe-portraits.jpg");
+  --portrait-scale: 400%;
 }
-[data-frame="ember"] { --avatar-frame: conic-gradient(from 35deg, #efaaa3, #9b342d, #6b273a, #f8bc81, #efaaa3); }
-[data-frame="mist"] { --avatar-frame: conic-gradient(from 55deg, #91bdac, #496477, #d8e6d6, #678c83, #91bdac); }
-[data-frame="orbit"] { --avatar-frame: conic-gradient(from 45deg, #d9c2ff, #543687, #545cc0, #b7eeff, #d9c2ff); }
-.avatar[data-frame="orbit"]::after {
-  content: ""; position: absolute; z-index: 2; top: -6%; left: 47%; width: 11%; aspect-ratio: 1;
-  border-radius: 50%; background: #f1e8ff; box-shadow: 0 0 .6em #bb98fa;
-  transform-origin: 50% calc(var(--size) * .55);
+:is([data-avatar="panda"], [data-art="panda"]) { --portrait-position: 0 0; }
+:is([data-avatar="chinchilla"], [data-art="chinchilla"]) { --portrait-position: 33.333333% 0; }
+:is([data-avatar="duck"], [data-art="duck"]) { --portrait-position: 66.666667% 0; }
+:is([data-avatar="alpaca"], [data-art="alpaca"]) { --portrait-position: 100% 0; }
+:is([data-avatar="raccoon"], [data-art="raccoon"]) { --portrait-position: 0 33.333333%; }
+:is([data-avatar="whale"], [data-art="whale"]) { --portrait-position: 33.333333% 33.333333%; }
+:is([data-avatar="dormouse"], [data-art="dormouse"]) { --portrait-position: 66.666667% 33.333333%; }
+:is([data-avatar="axolotl"], [data-art="axolotl"]) { --portrait-position: 100% 33.333333%; }
+:is([data-avatar="frog"], [data-art="frog"]) { --portrait-position: 0 66.666667%; }
+:is([data-avatar="penguin"], [data-art="penguin"]) { --portrait-position: 33.333333% 66.666667%; }
+:is([data-avatar="wolf"], [data-art="wolf"]) { --portrait-position: 66.666667% 66.666667%; }
+:is([data-avatar="fennec"], [data-art="fennec"]) { --portrait-position: 100% 66.666667%; }
+:is([data-avatar="koi"], [data-art="koi"]) { --portrait-position: 0 100%; }
+:is([data-avatar="dragon"], [data-art="dragon"]) { --portrait-position: 33.333333% 100%; }
+:is([data-avatar="cloud"], [data-art="cloud"]) { --portrait-position: 66.666667% 100%; }
+:is([data-avatar="leopard"], [data-art="leopard"]) { --portrait-position: 100% 100%; }
+.avatar[data-frame]:not([data-frame="plain"]) {
+  background: transparent; box-shadow: none;
+}
+.avatar[data-frame]:not([data-frame="plain"]) .avatar-portrait {
+  width: 100%; height: 100%; transform: translateY(var(--portrait-offset, 0));
+}
+.avatar[data-frame]:not([data-frame="plain"])::before {
+  content: ""; position: absolute; inset: -15%; z-index: 2; pointer-events: none;
+  background: url("assets/wardrobe-frames.png") var(--frame-position) / 400% 300% no-repeat;
+}
+[data-frame="ember"] { --frame-position: 0 0; }
+[data-frame="orbit"] { --frame-position: 33.333333% 0; }
+[data-frame="mist"] { --frame-position: 66.666667% 0; }
+[data-frame="sakura"] { --frame-position: 100% 0; }
+[data-frame="diving"] { --frame-position: 0 50%; }
+[data-frame="stamp"] { --frame-position: 33.333333% 50%; }
+[data-frame="library"] { --frame-position: 66.666667% 50%; }
+[data-frame="forest"] { --frame-position: 100% 50%; }
+[data-frame="frost"] { --frame-position: 0 100%; }
+[data-frame="moon"] { --frame-position: 33.333333% 100%; }
+[data-frame="arcade"] { --frame-position: 66.666667% 100%; }
+[data-frame="aurora"] { --frame-position: 100% 100%; }
+[data-frame="library"] { --portrait-offset: -4%; }
+[data-frame="moon"] { --portrait-offset: -2%; }
+:root[data-pure="false"] .avatar[data-frame="orbit"]::after {
+  content: ""; position: absolute; z-index: 3; top: -9%; left: 46%; width: 8%; aspect-ratio: 1;
+  border-radius: 50%; background: #f1e8ff; box-shadow: 0 0 .5em #bb98fa;
+  transform-origin: 50% calc(var(--size) * .59);
   animation: avatar-orbit 7s linear infinite;
 }
-.avatar[data-avatar="fox"] .avatar-portrait::before { animation: avatar-breathe 5s ease-in-out infinite alternate; }
+:root[data-pure="false"] :is(.avatar:is([data-avatar="fox"], [data-avatar="koi"], [data-avatar="cloud"]) .avatar-portrait, .portrait-art:is([data-art="fox"], [data-art="koi"], [data-art="cloud"]))::before {
+  animation: avatar-breathe 5s ease-in-out infinite alternate;
+}
+:root[data-pure="false"] .avatar:is([data-frame="moon"], [data-frame="arcade"], [data-frame="aurora"])::before {
+  animation: frame-glow 3.5s ease-in-out infinite alternate;
+}
 @keyframes avatar-orbit { to { transform: rotate(360deg); } }
 @keyframes avatar-breathe { to { transform: scale(1.09) translateY(1%); } }
-:root[data-pure="true"] .avatar[data-avatar="fox"] .avatar-portrait::before,
-:root[data-pure="true"] .avatar[data-frame="orbit"]::after { animation: none; }
+@keyframes frame-glow { to { filter: brightness(1.23) saturate(1.15); } }
 .wardrobe-balance {
   display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--stroke);
   border-radius: 12px; padding: 9px 13px; background: var(--highlight); color: var(--accent); white-space: nowrap;
 }
 .wardrobe-balance strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .wardrobe-balance span { font-size: .87rem; }
+.look-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 22px; }
+.look-tabs button {
+  min-height: 40px; padding: 7px 16px; border: 1px solid var(--stroke); border-radius: 9px;
+  color: var(--muted); background: var(--surface); font-weight: 650;
+}
+.look-tabs button:hover { color: var(--ink); border-color: var(--accent); }
+.look-tabs button[aria-pressed="true"] { color: var(--accent); background: var(--highlight); border-color: var(--accent); }
 .look-section + .look-section { margin-top: 29px; }
 .look-section h2 { margin-bottom: 12px; }
 .look-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(9px, 1.4vw, 18px); }
+.portrait-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .look-card {
   display: block; min-width: 0; padding: 0; overflow: hidden; text-align: left;
   background: var(--surface); color: var(--ink); border: 1px solid var(--stroke); border-radius: 13px;
@@ -438,15 +489,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 [data-swatch="ocean"] { --swatch-upper: #3b5b78; --swatch-base: #111a25; --swatch-spot: #9fdbec; }
 [data-swatch="plum"] { --swatch-upper: #715279; --swatch-base: #211828; --swatch-spot: #efb8dc; }
 [data-swatch="ivory"] { --swatch-upper: #fff8eb; --swatch-base: #d8c9c1; --swatch-spot: #94443d; }
-.portrait-art { aspect-ratio: 1; }
-.portrait-art[data-art="fox"]::before {
-  content: ""; position: absolute; inset: 0; background: inherit;
-}
-:root[data-pure="false"] .portrait-art[data-art="fox"]::before { animation: avatar-breathe 5s ease-in-out infinite alternate; }
+.portrait-art { aspect-ratio: 1; background: var(--field); }
+.portrait-art::before { content: ""; position: absolute; inset: 0; }
 .frame-art { aspect-ratio: 1.5; background: radial-gradient(ellipse at center, var(--frame-art, #49404c), #202027); }
-.frame-art[data-art="ember"] { --frame-art: #753d43; }
-.frame-art[data-art="orbit"] { --frame-art: #493f76; }
-.frame-art[data-art="mist"] { --frame-art: #3c675f; }
+.frame-art:is([data-art="ember"], [data-art="stamp"], [data-art="moon"]) { --frame-art: #604041; }
+.frame-art:is([data-art="orbit"], [data-art="aurora"], [data-art="sakura"]) { --frame-art: #4d3d64; }
+.frame-art:is([data-art="mist"], [data-art="forest"]) { --frame-art: #38564f; }
+.frame-art:is([data-art="frost"], [data-art="diving"], [data-art="arcade"], [data-art="library"]) { --frame-art: #34485f; }
 .motion-tag { position: absolute; top: 8px; right: 8px; padding: 3px 6px; border-radius: 5px; color: #fff8f2; background: #19151adc; font-size: .71rem; }
 .look-label { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; padding: 10px 12px; min-height: 46px; }
 .look-label strong { font-size: .92rem; }
@@ -463,6 +512,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
   .sidebar { padding-inline: 13px; }
   .action-grid { gap: 13px; }
   .input-card, .work-panel { padding: 17px; }
+  .portrait-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .workspace { display: block; position: relative; }
@@ -499,5 +549,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
   .daily-head p { max-width: 34ch; }
   .memory-metrics { gap: 5px; }
   .memory-metrics div { padding: 8px 5px; }
+  .look-tabs button { padding-inline: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
