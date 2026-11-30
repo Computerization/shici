@@ -1,0 +1,493 @@
+import { gradeAnswer, isEnglish, meaningParts, normalizeWord, searchWord } from "./words.js";
+import { drawPreview, prepareImage, recognizeWords } from "./scan.js";
+
+const $ = selector => document.querySelector(selector);
+const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[character]);
+const key = "shici-wordbook-v1";
+const labels = { lookup: "查单词", book: "生词簿", quiz: "考词练习" };
+const lookupPanel = $("#lookup-panel");
+const scanPanel = $("#scan-panel");
+const bookPanel = $("#book-panel");
+const quizPanel = $("#quiz-panel");
+const editor = $("#word-dialog");
+let state = readState();
+let currentResult;
+let lookupRevision = 0;
+let scanRevision = 0;
+let scan;
+let quiz;
+let wrongWords = [];
+let editingWord;
+let toastTimeout;
+
+function readState() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return {
+      words: Array.isArray(stored.words) ? stored.words : [],
+      history: Array.isArray(stored.history) ? stored.history : [],
+    };
+  } catch {
+    return { words: [], history: [] };
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function toast(message) {
+  clearTimeout(toastTimeout);
+  const element = $("#toast");
+  element.textContent = message;
+  element.hidden = false;
+  toastTimeout = setTimeout(() => { element.hidden = true; }, 3700);
+}
+
+function commit(message) {
+  const saved = saveState();
+  renderCounts();
+  if (!saved) toast("浏览器无法保存数据，本次修改只保留在当前页面。");
+  else if (message) toast(message);
+}
+
+function scrollToPanel(panel) {
+  panel.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
+
+function renderCounts() {
+  const count = state.words.length;
+  const practiced = state.words.filter(entry => entry.attempts > 0).length;
+  $("#shelf-count").textContent = count;
+  $("#top-count").textContent = count;
+  $("#shelf-caption").textContent = `练习过 ${practiced} 个单词`;
+  $("#shelf-progress").style.width = (count ? practiced / count * 100 : 0) + "%";
+  $("#book-summary").textContent = `共 ${count} 个生词`;
+}
+
+function route() {
+  const id = location.hash.substring(1);
+  const page = Object.hasOwn(labels, id) ? id : "lookup";
+  document.querySelectorAll(".page").forEach(section => { section.hidden = section.id !== `page-${page}`; });
+  document.querySelectorAll("[data-nav]").forEach(link => {
+    if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  $("#page-label").textContent = labels[page];
+  document.title = `${labels[page]} · 拾词`;
+  if (page === "book") renderBook();
+  if (page === "quiz") renderQuiz();
+}
+
+function speak(word) {
+  if (!("speechSynthesis" in window)) {
+    toast("此浏览器未提供语音朗读。");
+    return;
+  }
+  const utterance = new SpeechSynthesisUtterance(word);
+  utterance.lang = "en-US";
+  utterance.onerror = event => {
+    if (!["canceled", "interrupted"].includes(event.error)) toast("发音暂时不可用。");
+  };
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+
+function renderHistory() {
+  $("#clear-history").hidden = !state.history.length;
+  $("#history").innerHTML = state.history.length
+    ? state.history.map(entry => `<button class="history-row" type="button" data-word="${safe(entry.word)}"><strong>${safe(entry.word)}</strong><span>${safe(entry.meaning.replace(/\n/g, " "))}</span></button>`).join("")
+    : `<div class="history-empty">${icon("clock")}<span>查过的单词会显示在这里。</span></div>`;
+}
+
+function renderResult() {
+  const entry = currentResult;
+  if (!entry) return;
+  const saved = state.words.some(item => item.word === entry.word);
+  lookupPanel.innerHTML = `
+    <div class="panel-heading">
+      <div>
+        <h2 class="word-display" lang="en">${safe(entry.word)}</h2>
+        <div class="word-meta">${entry.phonetic ? `<span>/${safe(entry.phonetic)}/</span>` : ""}
+          <button class="icon-button" data-speak="${safe(entry.word)}" type="button" title="朗读单词" aria-label="朗读单词">${icon("sound")}</button>
+        </div>
+      </div>
+      <button class="${saved ? "secondary" : "primary"}" id="save-result" type="button" ${saved ? "disabled" : ""}>
+        ${icon(saved ? "check" : "bookmark")}${saved ? "已收藏" : "加入生词簿"}
+      </button>
+    </div>
+    ${entry.lemma && entry.lemma !== entry.word ? `<p class="panel-message">词形原形 · ${safe(entry.lemma)}</p>` : ""}
+    <p class="meaning-list">${safe(entry.meaning)}</p>
+    ${entry.example ? `<p class="example-sentence" lang="en">${safe(entry.example)}</p>` : ""}`;
+}
+
+async function lookup(input) {
+  const word = normalizeWord(input);
+  const revision = ++lookupRevision;
+  currentResult = null;
+  lookupPanel.hidden = false;
+  $("#lookup-input").value = word;
+  if (!isEnglish(word)) {
+    lookupPanel.innerHTML = '<p class="form-error">请输入以英文字母开头的单词或短语。</p>';
+    scrollToPanel(lookupPanel);
+    return;
+  }
+  lookupPanel.innerHTML = `<p class="muted">正在查询 ${safe(word)}…</p>`;
+  scrollToPanel(lookupPanel);
+  try {
+    const result = state.words.find(entry => entry.word === word) ?? await searchWord(word);
+    if (revision !== lookupRevision) return;
+    if (!result) {
+      lookupPanel.innerHTML = `<h2>未收录 <span lang="en">${safe(word)}</span></h2><p class="panel-message">可以添加自己的中文释义，再用它练习。</p><button class="secondary" type="button" data-edit="${safe(word)}">${icon("plus")}添加释义</button>`;
+      return;
+    }
+    currentResult = result;
+    state.history = [{ word, meaning: result.meaning }, ...state.history.filter(entry => entry.word !== word)].slice(0, 12);
+    commit();
+    renderHistory();
+    renderResult();
+  } catch {
+    if (revision !== lookupRevision) return;
+    lookupPanel.innerHTML = `<p class="form-error">词典暂时无法加载。</p><button type="button" class="secondary" data-word="${safe(word)}">重试查询</button> <button type="button" class="secondary" data-edit="${safe(word)}">手动添加</button>`;
+  }
+}
+
+function emptyMarkup(symbol, heading, message, action, href) {
+  return `<div class="empty-state"><span class="tile-icon sage">${icon(symbol)}</span><h2>${heading}</h2><p>${message}</p><a class="primary" href="${href}">${action}</a></div>`;
+}
+
+function renderBook() {
+  if (!state.words.length) {
+    bookPanel.innerHTML = emptyMarkup("bookmark", "生词簿还是空的", "查到想记住的单词后，就可以把它加入这里。", "去查单词", "#lookup");
+    return;
+  }
+  const filter = $("#book-filter")?.value ?? "";
+  bookPanel.innerHTML = `<div class="book-tools"><input type="search" id="book-filter" aria-label="筛选生词" placeholder="按英文或中文筛选" value="${safe(filter)}"><a href="#quiz" class="primary">${icon("practice")}考词练习</a></div><ul class="book-list" id="book-list"></ul>`;
+  renderBookRows(filter);
+}
+
+function renderBookRows(filter) {
+  const needle = normalizeWord(filter);
+  const entries = state.words.filter(entry => entry.word.includes(needle) || entry.meaning.includes(needle));
+  $("#book-list").innerHTML = entries.map(entry => `
+    <li class="book-row">
+      <div><h3 lang="en">${safe(entry.word)}</h3><small>${entry.attempts ? `答对 ${entry.correct || 0}/${entry.attempts} 次` : "尚未练习"}</small></div>
+      <p>${safe(entry.meaning)}</p>
+      <div class="row-actions">
+        <button type="button" class="icon-button" title="朗读" aria-label="朗读 ${safe(entry.word)}" data-speak="${safe(entry.word)}">${icon("sound")}</button>
+        <button type="button" class="icon-button" title="编辑" aria-label="编辑 ${safe(entry.word)}" data-edit="${safe(entry.word)}">${icon("edit")}</button>
+        <button type="button" class="icon-button" title="移除" aria-label="移除 ${safe(entry.word)}" data-remove="${safe(entry.word)}">${icon("trash")}</button>
+      </div>
+    </li>`).join("") || '<li class="history-empty">没有匹配的生词。</li>';
+}
+
+function openEditor(word = "") {
+  const entry = state.words.find(item => item.word === word);
+  editingWord = entry?.word;
+  $("#dialog-title").textContent = entry ? "编辑生词" : "添加生词";
+  $("#editor-word").value = word;
+  $("#editor-meaning").value = entry?.meaning ?? "";
+  $("#editor-aliases").value = entry?.aliases?.join("；") ?? "";
+  $("#editor-error").hidden = true;
+  editor.showModal();
+  $(word ? "#editor-meaning" : "#editor-word").focus();
+}
+
+function editWord(event) {
+  event.preventDefault();
+  const word = normalizeWord($("#editor-word").value);
+  const meaning = $("#editor-meaning").value.trim();
+  const error = $("#editor-error");
+  if (!isEnglish(word) || !/\p{Script=Han}/u.test(meaning) || state.words.some(entry => entry.word === word && entry.word !== editingWord)) {
+    error.textContent = !isEnglish(word) ? "请输入有效的英文单词或短语。" : !/\p{Script=Han}/u.test(meaning) ? "请输入中文释义。" : "这个单词已在生词簿中。";
+    error.hidden = false;
+    return;
+  }
+  const index = state.words.findIndex(entry => entry.word === editingWord);
+  const entry = { ...state.words[index], word, meaning, aliases: meaningParts($("#editor-aliases").value) };
+  if (index < 0) state.words.unshift(entry);
+  else state.words[index] = entry;
+  if (currentResult?.word === word) currentResult = entry;
+  if (currentResult?.word === editingWord && editingWord !== word) {
+    currentResult = null;
+    lookupPanel.hidden = true;
+  }
+  if (location.hash === "#lookup" || !location.hash) {
+    $("#lookup-input").value = word;
+    currentResult = entry;
+    lookupPanel.hidden = false;
+  }
+  commit(index < 0 ? "已加入生词簿" : "已更新释义");
+  editor.close();
+  renderResult();
+  renderBook();
+  if (!quiz) renderQuiz();
+}
+
+function startQuiz(entries) {
+  const deck = [...entries];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  quiz = { deck, index: 0, answers: [] };
+  renderQuiz(true);
+}
+
+function renderQuiz(focus = false) {
+  if (!quiz) {
+    quizPanel.innerHTML = state.words.length
+      ? `<div class="empty-state"><span class="tile-icon sage">${icon("practice")}</span><h2>准备练习 ${state.words.length} 个生词</h2><p>每题填写一个中文释义，常见近义词和你添加的答案也可通过。</p><button type="button" class="primary" id="start-quiz">开始练习</button></div>`
+      : emptyMarkup("practice", "先收藏几个生词", "题目会从你的生词簿中抽取。", "去查单词", "#lookup");
+    return;
+  }
+  const { deck, index, answers } = quiz;
+  const entry = deck[index];
+  if (!entry) {
+    const correct = answers.filter(answer => answer.correct).length;
+    const incorrect = answers.filter(answer => !answer.correct);
+    wrongWords = incorrect.map(answer => answer.entry.word);
+    quizPanel.innerHTML = `<div class="quiz-inner"><p class="eyebrow">本轮完成</p><h2>答对 ${correct} / ${deck.length} 题</h2>
+      ${incorrect.length ? `<ul class="result-list">${incorrect.map(({ entry }) => `<li><strong lang="en">${safe(entry.word)}</strong> · ${safe(entry.meaning)}</li>`).join("")}</ul>` : '<p class="panel-message">本轮题目都答对了。</p>'}
+      <div class="quiz-actions"><button type="button" class="primary" id="${incorrect.length ? "retry-quiz" : "start-quiz"}">${incorrect.length ? "重练错词" : "再练一次"}</button><a class="secondary" href="#book">回生词簿</a></div></div>`;
+    if (focus) quizPanel.querySelector("button")?.focus();
+    return;
+  }
+  const answer = answers[index];
+  quizPanel.innerHTML = `<div class="quiz-inner">
+    <div class="quiz-head"><span>英文 → 中文</span><span>第 ${index + 1} / ${deck.length} 题</span></div>
+    <progress class="quiz-progress" aria-label="答题进度" max="${deck.length}" value="${answers.length}"></progress>
+    <div class="quiz-prompt"><span>请写出这个单词的一种中文释义</span><h2 class="word-display" lang="en">${safe(entry.word)}</h2></div>
+    ${answer ? `
+      <div class="quiz-result ${answer.correct ? "correct" : ""}" role="status"><strong>${answer.skipped ? "已跳过" : answer.correct ? "回答正确" : "与参考释义未匹配"}</strong>
+        ${answer.text ? `<p>你的答案 · ${safe(answer.text)}</p>` : ""}
+        <p>参考释义 · ${safe(entry.meaning)}</p>
+      </div>
+      <div class="quiz-actions"><button class="primary" id="next-quiz" type="button">${index + 1 === deck.length ? "查看结果" : "下一题"}</button>
+      ${!answer.correct && !answer.skipped ? '<button class="secondary" id="accept-quiz" type="button">认作正确并记住答案</button>' : ""}</div>`
+      : `<form class="quiz-form" id="quiz-form"><label for="quiz-answer">你的答案</label><textarea id="quiz-answer" rows="2" maxlength="400" required placeholder="输入中文释义"></textarea>
+        <div class="quiz-actions"><button class="primary" type="submit">提交答案</button><button class="secondary" id="skip-quiz" type="button">跳过</button></div></form>`}
+    </div>`;
+  if (focus) $(answer ? "#next-quiz" : "#quiz-answer")?.focus();
+}
+
+function submitAnswer(text, skipped = false) {
+  const entry = quiz.deck[quiz.index];
+  const correct = !skipped && gradeAnswer(text, entry);
+  quiz.answers[quiz.index] = { text, skipped, correct, entry };
+  const saved = state.words.find(item => item.word === entry.word);
+  if (saved) {
+    saved.attempts = (saved.attempts || 0) + 1;
+    saved.correct = (saved.correct || 0) + Number(correct);
+    commit();
+  }
+  renderQuiz(true);
+}
+
+function reviewAnswer() {
+  const result = quiz.answers[quiz.index];
+  if (!result || result.correct || result.skipped) return;
+  const aliases = meaningParts(result.text).filter(part => /\p{Script=Han}/u.test(part));
+  if (!aliases.length) {
+    toast("请输入含中文的释义后再记为可接受答案。");
+    return;
+  }
+  result.correct = true;
+  const saved = state.words.find(item => item.word === result.entry.word);
+  if (saved) {
+    saved.aliases = [...new Set([...(saved.aliases ?? []), ...aliases])];
+    saved.correct = (saved.correct || 0) + 1;
+    commit("已记住这个答案");
+  }
+  renderQuiz(true);
+}
+
+function scanTitle() {
+  return `<div class="panel-heading"><h2 id="scan-title">图片识词结果</h2><button class="icon-button" type="button" id="close-scan" aria-label="关闭图片结果">${icon("close")}</button></div>`;
+}
+
+function renderScanResults() {
+  const { canvas, entries } = scan;
+  const marked = entries.filter(entry => entry.kind);
+  const other = entries.filter(entry => !entry.kind);
+  const chips = list => list.map(entry => `<button type="button" class="chip ${entry.kind}" data-scan-word="${safe(entry.word)}"${entry.kind ? ` title="${entry.kind === "highlight" ? "高亮" : "下划线"}"` : ""}>${safe(entry.word)}</button>`).join("");
+  scanPanel.innerHTML = `${scanTitle()}<div class="scan-layout"><div class="scan-preview"><canvas id="scan-canvas" role="img" aria-label="带有词框的上传图片"></canvas></div><div>
+    ${marked.length ? `<p class="scan-tips">找到 ${marked.length} 个可能带标记的词。点击单词查看释义。</p><div class="scan-words">${chips(marked)}</div>` : ""}
+    ${!entries.length ? '<p class="scan-tips">未读到清晰的英文单词。请试试更清晰的截图，或在上方直接输入。</p>' : ""}
+    ${!marked.length && other.length ? `<p class="scan-tips">未检测到明显标记。可以从识别结果中选词。</p><div class="scan-words">${chips(other)}</div>` : ""}
+    ${marked.length && other.length ? `<details class="scan-more"><summary>其他识别词（${other.length}）</summary><div class="scan-words">${chips(other)}</div></details>` : ""}
+    </div></div>`;
+  drawPreview(canvas, $("#scan-canvas"), entries);
+}
+
+async function scanImage(file) {
+  if (!file) return;
+  if (!/^image\/(png|jpe?g|webp|(?:x-ms-)?bmp)$/.test(file.type) && !(file.type === "" && /\.(png|jpe?g|webp|bmp)$/i.test(file.name))) {
+    toast("请选择 PNG、JPG、WEBP 或 BMP 图片。");
+    return;
+  }
+  if (file.size > 18 * 1024 * 1024) {
+    toast("请选择小于 18 MB 的图片。");
+    return;
+  }
+  if (scan?.running) return;
+  const revision = ++scanRevision;
+  scan = { running: true };
+  scanPanel.hidden = false;
+  scanPanel.innerHTML = `${scanTitle()}<div class="scan-status" role="status"><p class="panel-message" id="scan-status-text">正在准备英语识别模型…</p><progress aria-label="识别进度" id="scan-progress" max="1"></progress></div>`;
+  scrollToPanel(scanPanel);
+  try {
+    const canvas = await prepareImage(file);
+    const entries = await recognizeWords(canvas, (status, progress) => {
+      if (scanRevision !== revision || status !== "recognizing text") return;
+      $("#scan-status-text").textContent = "正在识别英文和图片标记…";
+      $("#scan-progress").value = progress;
+    });
+    if (scanRevision !== revision) return;
+    scan = { canvas, entries };
+    renderScanResults();
+  } catch {
+    if (scanRevision !== revision) return;
+    scan = null;
+    scanPanel.innerHTML = `${scanTitle()}<p class="form-error">这张图片暂时无法识别。请换一张清晰图片，或直接输入单词。</p>`;
+  }
+}
+
+$("#lookup-form").addEventListener("submit", event => {
+  event.preventDefault();
+  lookup($("#lookup-input").value);
+});
+$("#word-form").addEventListener("submit", editWord);
+$("#close-dialog").addEventListener("click", () => editor.close());
+$("#add-word").addEventListener("click", () => openEditor());
+$("#clear-history").addEventListener("click", () => {
+  if (!confirm("清空最近查询记录？")) return;
+  state.history = [];
+  commit();
+  renderHistory();
+});
+
+const imageInput = $("#image-input");
+const dropZone = $("#drop-zone");
+dropZone.addEventListener("click", () => imageInput.click());
+imageInput.addEventListener("change", () => {
+  scanImage(imageInput.files[0]);
+  imageInput.value = "";
+});
+$("#scan-example").addEventListener("click", async () => {
+  try {
+    const response = await fetch(new URL("assets/sample.png", import.meta.url));
+    if (!response.ok) throw new Error();
+    await scanImage(await response.blob());
+  } catch {
+    toast("示例图片暂时无法加载。");
+  }
+});
+dropZone.addEventListener("dragover", event => {
+  event.preventDefault();
+  dropZone.classList.add("dragover");
+});
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+dropZone.addEventListener("drop", event => {
+  event.preventDefault();
+  dropZone.classList.remove("dragover");
+  scanImage(event.dataTransfer.files[0]);
+});
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { word, speak: audible, edit, remove, scanWord } = button.dataset;
+  if (word) lookup(word);
+  if (audible) speak(audible);
+  if (edit) openEditor(edit);
+  if (remove && confirm(`从生词簿移除 “${remove}”？`)) {
+    state.words = state.words.filter(entry => entry.word !== remove);
+    commit("已移除生词");
+    renderBook();
+    renderResult();
+  }
+  if (scanWord) {
+    scanPanel.querySelectorAll("[data-scan-word]").forEach(item => item.classList.toggle("selected", item === button));
+    drawPreview(scan.canvas, $("#scan-canvas"), scan.entries, scanWord);
+    lookup(scanWord);
+  }
+  switch (button.id) {
+    case "save-result":
+      if (currentResult && !state.words.some(entry => entry.word === currentResult.word)) {
+        state.words.unshift({ ...currentResult, attempts: 0, correct: 0 });
+        commit("已加入生词簿");
+        renderResult();
+      }
+      break;
+    case "close-scan":
+      scanRevision++;
+      scan = null;
+      scanPanel.hidden = true;
+      dropZone.focus();
+      break;
+    case "start-quiz":
+      if (state.words.length) startQuiz(state.words);
+      break;
+    case "retry-quiz": {
+      const entries = state.words.filter(entry => wrongWords.includes(entry.word));
+      if (entries.length) startQuiz(entries);
+      else { quiz = null; renderQuiz(); }
+      break;
+    }
+    case "skip-quiz":
+      submitAnswer("", true);
+      break;
+    case "accept-quiz":
+      reviewAnswer();
+      break;
+    case "next-quiz":
+      quiz.index++;
+      renderQuiz(true);
+      break;
+  }
+});
+
+bookPanel.addEventListener("input", event => {
+  if (event.target.id === "book-filter") renderBookRows(event.target.value);
+});
+quizPanel.addEventListener("submit", event => {
+  if (event.target.id !== "quiz-form") return;
+  event.preventDefault();
+  const answer = $("#quiz-answer");
+  const text = answer.value.trim();
+  if (!/\p{Script=Han}/u.test(text)) {
+    answer.setCustomValidity("请输入中文释义。");
+    answer.reportValidity();
+    return;
+  }
+  submitAnswer(text);
+});
+quizPanel.addEventListener("input", event => {
+  if (event.target.id === "quiz-answer") event.target.setCustomValidity("");
+});
+window.addEventListener("hashchange", () => {
+  route();
+  window.scrollTo({ top: 0, behavior: "instant" });
+});
+window.addEventListener("storage", event => {
+  if (event.key !== key) return;
+  state = readState();
+  renderCounts();
+  renderHistory();
+  renderResult();
+  if (location.hash === "#book") renderBook();
+  if (location.hash === "#quiz" && !quiz) renderQuiz();
+});
+
+renderCounts();
+renderHistory();
+route();
