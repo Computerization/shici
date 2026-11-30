@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { gzipSync } from "node:zlib";
-import { isEnglish, normalizeWord } from "../dist/words.js";
+import { isEnglish, normalizeWord } from "../dist/client/words.js";
 
 const source = process.argv[2];
 if (!source) throw new Error("Usage: node scripts/build-dictionary.mjs path-to-ecdict.csv");
@@ -30,7 +30,7 @@ for await (const line of lines) {
 }
 
 if (count < 10000) throw new Error(`Only ${count} entries read. Confirm that the source CSV is complete.`);
-const destination = new URL("../dist/dictionary/", import.meta.url);
+const destination = new URL("../dist/client/dictionary/", import.meta.url);
 await mkdir(destination, { recursive: true });
 for (const [bucket, entries] of shards) {
   await writeFile(new URL(`${bucket}.gz`, destination), gzipSync(JSON.stringify(entries), { level: 9 }));

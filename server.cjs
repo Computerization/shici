@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
-const root = path.join(__dirname, "dist");
+const root = path.join(__dirname, "dist", "client");
 const host = "127.0.0.1";
 const port = Number(process.env.WORDBOOK_PORT || 4173);
 const origin = `http://${host}:${port}`;

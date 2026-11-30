@@ -1,5 +1,8 @@
 import { gradeAnswer, isEnglish, meaningParts, normalizeWord, searchWord } from "./words.js";
 import { drawPreview, prepareImage, recognizeWords } from "./scan.js";
+import { checkIn, correctPractice, dailyPlan, dayKey, learningState, recordPractice } from "./learning.js";
+import { renderStudy } from "./study.js";
+import { createSync } from "./sync.js";
 
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -7,7 +10,7 @@ const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 const key = "shici-wordbook-v1";
-const labels = { lookup: "查单词", book: "生词簿", quiz: "考词练习" };
+const labels = { lookup: "查单词", book: "生词簿", today: "今日学习", quiz: "考词练习" };
 const tiers = [
   { id: "hang", name: "夯", range: "0 次" },
   { id: "top", name: "顶级", range: "1 次" },
@@ -20,6 +23,7 @@ const scanPanel = $("#scan-panel");
 const historyPanel = $("#history");
 const bookPanel = $("#book-panel");
 const quizPanel = $("#quiz-panel");
+const studyPanel = $("#study-panel");
 const editor = $("#word-dialog");
 let state = readState();
 let currentResult;
@@ -30,23 +34,42 @@ let quiz;
 let wrongWords = [];
 let bookTier = "all";
 let editingWord;
+let editingImage;
+let imageRevision = 0;
+let imagePending = false;
+let memoryWord;
 let toastTimeout;
+const remindersAvailable = "Notification" in window && "serviceWorker" in navigator;
+const reminderPreference = "shici-reminder-v1";
+const reminderStamp = "shici-reminder-day";
+let reminders = storedValue(reminderPreference) === "on";
+let todaySignature;
+let notifying = false;
+const sync = createSync(() => state, receiveSync, updateSyncStatus);
+
+function storedValue(name) {
+  try { return localStorage.getItem(name); } catch { return null; }
+}
 
 function readState() {
   try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
-    return {
-      words: Array.isArray(stored.words) ? stored.words : [],
-      history: Array.isArray(stored.history) ? stored.history : [],
-    };
+    return normalizedState(JSON.parse(localStorage.getItem(key) ?? "{}"));
   } catch {
-    return { words: [], history: [] };
+    return normalizedState({});
   }
 }
 
-function saveState() {
+function normalizedState(stored) {
+  return {
+    words: Array.isArray(stored.words) ? stored.words : [],
+    history: Array.isArray(stored.history) ? stored.history : [],
+    learning: learningState(stored.learning),
+  };
+}
+
+function saveState(data = state) {
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(key, JSON.stringify(data));
   } catch {
     return false;
   }
@@ -63,9 +86,87 @@ function toast(message) {
 
 function commit(message) {
   const saved = saveState();
+  if (saved) sync.markDirty();
   renderCounts();
   if (!saved) toast("浏览器无法保存数据，本次修改只保留在当前页面。");
   else if (message) toast(message);
+}
+
+function receiveSync(data) {
+  const next = normalizedState(data);
+  if (!saveState(next)) return false;
+  state = next;
+  renderCounts();
+  renderHistory();
+  renderResult();
+  if (location.hash === "#today") renderToday();
+  if (location.hash === "#book") renderBook();
+  if (location.hash === "#quiz" && !quiz) renderQuiz();
+  return true;
+}
+
+function updateSyncStatus(status) {
+  $("#storage-label").textContent = status.enabled ? "已开启账号同步" : "数据保存在此浏览器";
+  const message = $("#sync-status");
+  if (!message) return;
+  message.textContent = status.message;
+  $("#daily-sync").textContent = status.enabled ? "暂停同步" : "启用同步";
+  $("#sync-conflict").hidden = !status.conflict;
+}
+
+function renderToday() {
+  const plan = dailyPlan(state.words, state.learning);
+  todaySignature = planSignature(plan);
+  renderStudy(studyPanel, state, {
+    safe, icon, inSession: quiz?.daily && quiz.index < quiz.deck.length, chosenWord: memoryWord,
+    sync: sync.status(), reminders: { available: remindersAvailable, enabled: reminders },
+  });
+}
+
+function planSignature(plan) {
+  return [plan.day, plan.fresh.length, plan.review.length, plan.due.length, plan.nextAt].join("/");
+}
+
+async function toggleReminders() {
+  if (!remindersAvailable) return;
+  try {
+    if (!reminders) {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        toast("可以在浏览器的站点设置里允许提醒。");
+        return;
+      }
+      await navigator.serviceWorker.register("reminders-sw.js");
+    }
+    reminders = !reminders;
+    localStorage.setItem(reminderPreference, reminders ? "on" : "off");
+    renderToday();
+    if (reminders) void refreshHabits();
+  } catch {
+    toast("当前浏览器暂时无法设置提醒。");
+  }
+}
+
+async function refreshHabits() {
+  const now = new Date();
+  const plan = dailyPlan(state.words, state.learning, now);
+  if (location.hash === "#today" && !$("#daily-settings")?.open && todaySignature !== planSignature(plan)) renderToday();
+  if (!remindersAvailable || !reminders || Notification.permission !== "granted" || !plan.review.length || notifying || storedValue(reminderStamp) === plan.day) return;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "numeric", hourCycle: "h23" }).format(now));
+  if (hour < 9 || hour >= 21) return;
+  notifying = true;
+  try {
+    const worker = await navigator.serviceWorker.getRegistration();
+    if (!worker?.active || !reminders) return;
+    await worker.showNotification("拾词 · 复习时间", {
+      body: `今天有 ${plan.review.length} 个词可以复习。有空时来看看。`, tag: "shici-due", silent: true,
+    });
+    localStorage.setItem(reminderStamp, plan.day);
+  } catch {
+    // The due queue remains available when the platform cannot display notifications.
+  } finally {
+    notifying = false;
+  }
 }
 
 function scrollToPanel(panel) {
@@ -85,6 +186,7 @@ function renderCounts() {
 function route() {
   const id = location.hash.substring(1);
   const page = Object.hasOwn(labels, id) ? id : "lookup";
+  if (page !== "quiz" && quiz?.daily && quiz.index >= quiz.deck.length) quiz = null;
   document.querySelectorAll(".page").forEach(section => { section.hidden = section.id !== `page-${page}`; });
   document.querySelectorAll("[data-nav]").forEach(link => {
     if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
@@ -94,6 +196,7 @@ function route() {
   document.title = `${labels[page]} · 拾词`;
   if (page === "book") renderBook();
   if (page === "quiz") renderQuiz();
+  if (page === "today") renderToday();
 }
 
 function speak(word) {
@@ -247,9 +350,58 @@ function openEditor(word = "") {
   $("#editor-word").value = word;
   $("#editor-meaning").value = entry?.meaning ?? "";
   $("#editor-aliases").value = entry?.aliases?.join("；") ?? "";
+  imageRevision++;
+  imagePending = false;
+  editingImage = entry?.association;
+  $("#editor-image").value = "";
+  showAssociation();
   $("#editor-error").hidden = true;
   editor.showModal();
   $(word ? "#editor-meaning" : "#editor-word").focus();
+}
+
+function isAssociation(data) {
+  return typeof data === "string" && /^data:image\/(?:webp|jpeg);base64,[a-z0-9+/=]+$/i.test(data) && data.length <= 28000;
+}
+
+function showAssociation() {
+  $("#editor-image-preview").hidden = !isAssociation(editingImage);
+  if (isAssociation(editingImage)) $("#editor-thumbnail").src = editingImage;
+  else $("#editor-thumbnail").removeAttribute("src");
+}
+
+async function attachAssociation(file) {
+  if (!file) return;
+  const error = $("#editor-error");
+  const revision = ++imageRevision;
+  imagePending = true;
+  error.hidden = true;
+  try {
+    if (!/^image\/(?:png|jpeg|webp)$/.test(file.type) || file.size > 12 * 1024 * 1024) throw Error();
+    const source = await prepareImage(file);
+    if (imageRevision !== revision || !editor.open) return;
+    const canvas = document.createElement("canvas");
+    for (const size of [360, 270, 180]) {
+      const scale = Math.min(1, size / Math.max(source.width, source.height));
+      canvas.width = Math.max(1, Math.round(source.width * scale));
+      canvas.height = Math.max(1, Math.round(source.height * scale));
+      canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL("image/webp", .66);
+      const candidate = encoded.startsWith("data:image/webp;") ? encoded : canvas.toDataURL("image/jpeg", .62);
+      if (isAssociation(candidate)) {
+        editingImage = candidate;
+        showAssociation();
+        return;
+      }
+    }
+    throw Error();
+  } catch {
+    if (imageRevision !== revision || !editor.open) return;
+    error.textContent = "无法制作联想图，请换一张小于 12 MB 的清晰图片。";
+    error.hidden = false;
+  } finally {
+    if (imageRevision === revision) imagePending = false;
+  }
 }
 
 function editWord(event) {
@@ -257,6 +409,11 @@ function editWord(event) {
   const word = normalizeWord($("#editor-word").value);
   const meaning = $("#editor-meaning").value.trim();
   const error = $("#editor-error");
+  if (imagePending) {
+    error.textContent = "图片正在处理，请稍候再保存。";
+    error.hidden = false;
+    return;
+  }
   if (!isEnglish(word) || !/\p{Script=Han}/u.test(meaning) || state.words.some(entry => entry.word === word && entry.word !== editingWord)) {
     error.textContent = !isEnglish(word) ? "请输入有效的英文单词或短语。" : !/\p{Script=Han}/u.test(meaning) ? "请输入中文释义。" : "这个单词已在生词簿中。";
     error.hidden = false;
@@ -264,6 +421,14 @@ function editWord(event) {
   }
   const index = state.words.findIndex(entry => entry.word === editingWord);
   const entry = { ...state.words[index], word, meaning, aliases: meaningParts($("#editor-aliases").value) };
+  if (isAssociation(editingImage)) entry.association = editingImage;
+  else delete entry.association;
+  if (editingWord && word !== editingWord) {
+    for (const day of Object.values(state.learning.days)) {
+      day.new = [...new Set(day.new.map(item => item === editingWord ? word : item))];
+      day.review = [...new Set(day.review.map(item => item === editingWord ? word : item))];
+    }
+  }
   if (index < 0) state.words.unshift(entry);
   else state.words[index] = entry;
   if (currentResult?.word === word) currentResult = entry;
@@ -276,21 +441,22 @@ function editWord(event) {
     currentResult = entry;
     lookupPanel.hidden = false;
   }
-  commit(index < 0 ? "已加入生词簿" : "已更新释义");
+  commit(index < 0 ? "已加入生词簿" : "已保存生词");
   editor.close();
   renderResult();
   renderBook();
   if (!quiz) renderQuiz();
 }
 
-function startQuiz(entries) {
+function startQuiz(entries, daily = false) {
   const deck = [...entries];
-  for (let i = deck.length - 1; i > 0; i--) {
+  for (let i = daily ? 0 : deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  quiz = { deck, index: 0, answers: [] };
-  renderQuiz(true);
+  quiz = { deck, index: 0, answers: [], daily };
+  if (daily && location.hash !== "#quiz") location.hash = "quiz";
+  else renderQuiz(true);
 }
 
 function renderQuiz(focus = false) {
@@ -308,11 +474,12 @@ function renderQuiz(focus = false) {
     wrongWords = incorrect.map(answer => answer.entry.word);
     quizPanel.innerHTML = `<div class="quiz-inner"><p class="eyebrow">本轮完成</p><h2>答对 ${correct} / ${deck.length} 题</h2>
       ${incorrect.length ? `<ul class="result-list">${incorrect.map(({ entry }) => `<li><strong lang="en">${safe(entry.word)}</strong> · ${safe(entry.meaning)}</li>`).join("")}</ul>` : '<p class="panel-message">本轮题目都答对了。</p>'}
-      <div class="quiz-actions"><button type="button" class="primary" id="${incorrect.length ? "retry-quiz" : "start-quiz"}">${incorrect.length ? "重练错词" : "再练一次"}</button><a class="secondary" href="#book">回生词簿</a></div></div>`;
-    if (focus) quizPanel.querySelector("button")?.focus();
+      <div class="quiz-actions">${quiz.daily ? '<a href="#today" class="primary">回今日学习</a>' : `<button type="button" class="primary" id="${incorrect.length ? "retry-quiz" : "start-quiz"}">${incorrect.length ? "重练错词" : "再练一次"}</button><a class="secondary" href="#book">回生词簿</a>`}</div></div>`;
+    if (focus) quizPanel.querySelector(".quiz-actions :is(button, a)")?.focus();
     return;
   }
   const answer = answers[index];
+  const association = quiz.daily && state.learning.settings.images && !entry.attempts && !entry.memory && isAssociation(entry.association) ? entry.association : "";
   quizPanel.innerHTML = `<div class="quiz-inner">
     <div class="quiz-head"><span>英文 → 中文</span><span>第 ${index + 1} / ${deck.length} 题</span></div>
     <progress class="quiz-progress" aria-label="答题进度" max="${deck.length}" value="${answers.length}"></progress>
@@ -324,7 +491,7 @@ function renderQuiz(focus = false) {
       </div>
       <div class="quiz-actions"><button class="primary" id="next-quiz" type="button">${index + 1 === deck.length ? "查看结果" : "下一题"}</button>
       ${!answer.correct && !answer.skipped ? '<button class="secondary" id="accept-quiz" type="button">认作正确并记住答案</button>' : ""}</div>`
-      : `<form class="quiz-form" id="quiz-form"><label for="quiz-answer">你的答案</label><textarea id="quiz-answer" rows="2" maxlength="400" required placeholder="输入中文释义"></textarea>
+      : `${association ? `<details class="quiz-association"><summary>查看联想图</summary><img src="${association}" alt="这个单词的联想图"></details>` : ""}<form class="quiz-form" id="quiz-form"><label for="quiz-answer">你的答案</label><textarea id="quiz-answer" rows="2" maxlength="400" required placeholder="输入中文释义"></textarea>
         <div class="quiz-actions"><button class="primary" type="submit">提交答案</button><button class="secondary" id="skip-quiz" type="button">跳过</button></div></form>`}
     </div>`;
   if (focus) $(answer ? "#next-quiz" : "#quiz-answer")?.focus();
@@ -333,11 +500,13 @@ function renderQuiz(focus = false) {
 function submitAnswer(text, skipped = false) {
   const entry = quiz.deck[quiz.index];
   const correct = !skipped && gradeAnswer(text, entry);
-  quiz.answers[quiz.index] = { text, skipped, correct, entry };
+  const answer = { text, skipped, correct, entry };
+  quiz.answers[quiz.index] = answer;
   const saved = state.words.find(item => item.word === entry.word);
   if (saved) {
     saved.attempts = (saved.attempts || 0) + 1;
     saved.correct = (saved.correct || 0) + Number(correct);
+    if (!skipped) answer.review = recordPractice(saved, state.learning, correct);
     commit();
   }
   renderQuiz(true);
@@ -356,6 +525,7 @@ function reviewAnswer() {
   if (saved) {
     saved.aliases = [...new Set([...(saved.aliases ?? []), ...aliases])];
     saved.correct = (saved.correct || 0) + 1;
+    correctPractice(saved, result.review);
     commit("已记住这个答案");
   }
   renderQuiz(true);
@@ -419,6 +589,18 @@ $("#lookup-form").addEventListener("submit", event => {
 $("#word-form").addEventListener("submit", editWord);
 $("#close-dialog").addEventListener("click", () => editor.close());
 $("#add-word").addEventListener("click", () => openEditor());
+$("#editor-image").addEventListener("change", event => {
+  const input = event.target;
+  void attachAssociation(input.files[0]);
+  input.value = "";
+});
+$("#remove-association").addEventListener("click", () => {
+  imageRevision++;
+  imagePending = false;
+  editingImage = undefined;
+  $("#editor-error").hidden = true;
+  showAssociation();
+});
 $("#clear-history").addEventListener("click", () => {
   if (!confirm("清空最近查询记录？")) return;
   state.history = [];
@@ -529,6 +711,69 @@ bookPanel.addEventListener("click", event => {
   bookPanel.querySelectorAll("[data-book-tier]").forEach(item => item.setAttribute("aria-pressed", item === button));
   renderBookRows($("#book-filter").value);
 });
+studyPanel.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  switch (button.id) {
+    case "pure-mode":
+      state.learning.settings.pure = !state.learning.settings.pure;
+      commit();
+      renderToday();
+      $("#pure-mode").focus();
+      break;
+    case "start-daily": {
+      if (quiz?.daily && quiz.index < quiz.deck.length) {
+        location.hash = "quiz";
+        break;
+      }
+      const plan = dailyPlan(state.words, state.learning);
+      const entries = [...plan.review, ...plan.fresh];
+      if (entries.length) startQuiz(entries, true);
+      break;
+    }
+    case "daily-checkin":
+      if (checkIn(state.learning)) {
+        commit("今天的学习已记录");
+        renderToday();
+      }
+      break;
+    case "daily-reminders":
+      void toggleReminders();
+      break;
+    case "daily-sync":
+      sync.toggle();
+      break;
+    case "sync-use-local":
+      if (confirm("用这台设备的数据替换云端学习记录？")) void sync.resolve(true);
+      break;
+    case "sync-use-cloud":
+      if (confirm("用云端数据替换这台设备的学习记录？")) void sync.resolve(false);
+      break;
+  }
+});
+studyPanel.addEventListener("submit", event => {
+  if (event.target.id !== "study-form") return;
+  event.preventDefault();
+  const form = new FormData(event.target);
+  state.learning = learningState({
+    ...state.learning,
+    settings: {
+      ...state.learning.settings,
+      newLimit: Number(form.get("newLimit")),
+      reviewLimit: Number(form.get("reviewLimit")),
+      retention: Number(form.get("retention")),
+      images: form.has("images"),
+    },
+  });
+  commit("学习设置已保存");
+  renderToday();
+});
+studyPanel.addEventListener("change", event => {
+  if (event.target.id !== "memory-word") return;
+  memoryWord = event.target.value;
+  renderToday();
+  $("#memory-word").focus();
+});
 quizPanel.addEventListener("submit", event => {
   if (event.target.id !== "quiz-form") return;
   event.preventDefault();
@@ -556,8 +801,22 @@ window.addEventListener("storage", event => {
   renderResult();
   if (location.hash === "#book") renderBook();
   if (location.hash === "#quiz" && !quiz) renderQuiz();
+  if (location.hash === "#today") renderToday();
 });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  void sync.refresh();
+  void refreshHabits();
+});
+window.addEventListener("online", sync.refresh);
+setInterval(() => {
+  void sync.refresh();
+  void refreshHabits();
+}, 45_000);
 
 renderCounts();
 renderHistory();
 route();
+updateSyncStatus(sync.status());
+void sync.refresh();
+void refreshHabits();

@@ -37,6 +37,7 @@
         <nav aria-label="学习空间">
           <a href="#lookup" data-nav="lookup"><svg><use href="#i-search"></use></svg><span>查单词</span></a>
           <a href="#book" data-nav="book"><svg><use href="#i-bookmark"></use></svg><span>生词簿</span></a>
+          <a href="#today" data-nav="today"><svg><use href="#i-clock"></use></svg><span>今日学习</span></a>
           <a href="#quiz" data-nav="quiz"><svg><use href="#i-practice"></use></svg><span>考词练习</span></a>
         </nav>
       </div>
@@ -47,7 +48,7 @@
           <div class="shelf-progress" aria-hidden="true"><span id="shelf-progress"></span></div>
           <small id="shelf-caption">练习过 0 个单词</small>
         </div>
-        <p class="local-note"><span></span> 数据保存在此浏览器</p>
+        <p class="local-note"><span></span><span id="storage-label">数据保存在此浏览器</span></p>
       </div>
     </aside>
     <main id="main">
@@ -94,6 +95,10 @@
           <div class="page-heading"><div><p class="eyebrow">MY COLLECTION</p><h1 id="book-title">生词簿</h1><p id="book-summary">共 0 个生词</p></div><button type="button" class="secondary" id="add-word"><svg><use href="#i-plus"></use></svg>手动添加</button></div>
           <div class="card book-card" id="book-panel"></div>
         </section>
+        <section id="page-today" class="page" aria-labelledby="today-title" hidden>
+          <div class="page-heading"><div><p class="eyebrow">DAILY STUDY</p><h1 id="today-title">今日学习</h1><p>先复习到期词，再学新词。</p></div></div>
+          <div id="study-panel"></div>
+        </section>
         <section id="page-quiz" class="page" aria-labelledby="quiz-title" hidden>
           <div class="page-heading"><div><p class="eyebrow">RECALL PRACTICE</p><h1 id="quiz-title">考词练习</h1><p>看英文，回忆中文释义。</p></div></div>
           <div id="quiz-panel" class="card quiz-card"></div>
@@ -110,6 +115,11 @@
       <textarea id="editor-meaning" rows="3" maxlength="400" required placeholder="例如：有韧性的；能恢复的"></textarea>
       <label for="editor-aliases">也可接受的答案 <span class="muted">（选填）</span></label>
       <input id="editor-aliases" maxlength="400" placeholder="用逗号或分号分隔">
+      <div class="association-editor">
+        <label for="editor-image">初学联想图 <span class="muted">（选填）</span></label>
+        <input type="file" id="editor-image" accept="image/png,image/jpeg,image/webp">
+        <div id="editor-image-preview" hidden><img id="editor-thumbnail" alt="当前选择的联想图"><button type="button" class="text-button" id="remove-association">移除图片</button></div>
+      </div>
       <p id="editor-error" class="form-error" role="alert" hidden></p>
       <button type="submit" class="primary">保存生词</button>
     </form>
