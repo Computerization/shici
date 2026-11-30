@@ -3,3 +3,6 @@
 /*.tar.gz
 /dist/server/
 /dist/.openai/
+/node_modules/
+/.desktop-cache/
+/release/

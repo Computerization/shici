@@ -16,7 +16,7 @@ export function createSync(getData, handleData, onStatus) {
   let syncing = false;
   let changes = 0;
   let conflict = null;
-  let message = cloudAvailable ? invitation : "请在拾词私有站点上启用账号同步。";
+  let message = cloudAvailable ? invitation : "网页版可启用账号同步。此版本可通过备份文件迁移学习数据。";
   let timer;
 
   function status() {

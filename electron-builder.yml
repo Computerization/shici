@@ -1,0 +1,23 @@
+appId: com.shici.wordbook
+productName: 拾词
+directories:
+  output: release
+files:
+  - desktop/main.cjs
+  - dist/client/**/*
+extraResources:
+  - from: desktop/shici.ico
+    to: shici.ico
+win:
+  icon: desktop/shici.ico
+  signExecutable: false
+nsis:
+  artifactName: Shici-Setup-${version}-${arch}.${ext}
+  installerIcon: desktop/shici.ico
+  uninstallerIcon: desktop/shici.ico
+  oneClick: true
+  perMachine: false
+  shortcutName: 拾词
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false

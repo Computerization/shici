@@ -65,8 +65,16 @@ export function renderStudy(panel, state, options) {
         <button class="secondary" type="button" id="daily-reminders" ${reminders.available ? "" : "disabled"}>${reminders.enabled ? "关闭提醒" : "开启提醒"}</button>
       </div>
       <div class="study-service">
+        <div><h3>学习数据</h3><p>导出或导入生词、词书、学习进度和装扮。</p></div>
+        <div class="backup-actions">
+          <button class="secondary" type="button" id="export-backup">导出备份</button>
+          <button class="secondary" type="button" id="choose-backup">导入备份</button>
+          <input type="file" id="backup-input" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="study-service">
         <div><h3>多端同步</h3><p id="sync-status" role="status">${safe(sync.message)}</p></div>
-        <button class="secondary" type="button" id="daily-sync" ${sync.available ? "" : "disabled"}>${sync.enabled ? "暂停同步" : "启用同步"}</button>
+        <button class="secondary" type="button" id="daily-sync" ${sync.available ? "" : "hidden"}>${sync.enabled ? "暂停同步" : "启用同步"}</button>
       </div>
       <div class="sync-conflict" id="sync-conflict" ${sync.conflict ? "" : "hidden"}><p>这台设备和云端都有改动。请选择要继续使用的数据。</p><button type="button" class="secondary" id="sync-use-local">使用这台设备的数据</button> <button type="button" class="secondary" id="sync-use-cloud">使用云端数据</button></div>
     </details>`;

@@ -7,6 +7,7 @@ import { mountLibrary } from "./library.js";
 import { readWordbooks } from "./wordbooks.js";
 import { renderEntryDetails } from "./entry-details.js";
 import { creditWord, mountWardrobe, readAppearance } from "./appearance.js";
+import { backupText, readBackup } from "./backup.js";
 
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -14,6 +15,8 @@ const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 const key = "shici-wordbook-v1";
+const isDesktop = location.protocol === "shici:";
+if (isDesktop) document.documentElement.dataset.desktop = "true";
 const labels = { lookup: "查单词", book: "生词簿", books: "词书计划", today: "今日学习", quiz: "考词练习", looks: "我的装扮" };
 const tiers = [
   { id: "hang", name: "夯", range: "0 次" },
@@ -147,7 +150,7 @@ function receiveSync(data) {
 }
 
 function updateSyncStatus(status) {
-  $("#storage-label").textContent = status.enabled ? "已开启账号同步" : "数据保存在此浏览器";
+  $("#storage-label").textContent = isDesktop ? "数据保存在这台电脑" : status.enabled ? "已开启账号同步" : "数据保存在此浏览器";
   const message = $("#sync-status");
   if (!message) return;
   message.textContent = status.message;
@@ -162,6 +165,36 @@ function renderToday() {
     safe, icon, inSession: quiz?.daily && quiz.index < quiz.deck.length, chosenWord: memoryWord,
     sync: sync.status(), reminders: { available: remindersAvailable, enabled: reminders },
   });
+}
+
+function exportBackup() {
+  const url = URL.createObjectURL(new Blob([backupText(state)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `拾词备份-${dayKey()}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+async function restoreBackup(file) {
+  let data;
+  try {
+    if (file.size > 10_000_000) throw Error();
+    data = readBackup(await file.text());
+  } catch {
+    toast("无法读取备份，请选择由拾词导出的 JSON 文件。");
+    return;
+  }
+  if (!confirm("导入会替换此处的生词、词书、学习进度和装扮。要继续吗？")) return;
+  if (!receiveSync(data)) {
+    toast("空间不足，无法导入备份。");
+    return;
+  }
+  quiz = null;
+  wrongWords = [];
+  renderToday();
+  sync.markDirty();
+  toast("已导入拾词备份");
 }
 
 function planSignature(plan) {
@@ -851,6 +884,12 @@ studyPanel.addEventListener("click", event => {
     case "daily-sync":
       sync.toggle();
       break;
+    case "export-backup":
+      exportBackup();
+      break;
+    case "choose-backup":
+      $("#backup-input").click();
+      break;
     case "sync-use-local":
       if (confirm("用这台设备的数据替换云端学习记录？")) void sync.resolve(true);
       break;
@@ -877,6 +916,12 @@ studyPanel.addEventListener("submit", event => {
   renderToday();
 });
 studyPanel.addEventListener("change", event => {
+  if (event.target.id === "backup-input") {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (file) void restoreBackup(file);
+    return;
+  }
   if (event.target.id !== "memory-word") return;
   memoryWord = event.target.value;
   renderToday();
