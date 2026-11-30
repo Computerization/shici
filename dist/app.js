@@ -8,6 +8,13 @@ const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
 })[character]);
 const key = "shici-wordbook-v1";
 const labels = { lookup: "查单词", book: "生词簿", quiz: "考词练习" };
+const tiers = [
+  { id: "hang", name: "夯", range: "0 次" },
+  { id: "top", name: "顶级", range: "1 次" },
+  { id: "elite", name: "人上人", range: "2 次" },
+  { id: "npc", name: "NPC", range: "3 次" },
+  { id: "rough", name: "拉完了", range: "4 次及以上" },
+];
 const lookupPanel = $("#lookup-panel");
 const scanPanel = $("#scan-panel");
 const bookPanel = $("#book-panel");
@@ -20,6 +27,7 @@ let scanRevision = 0;
 let scan;
 let quiz;
 let wrongWords = [];
+let bookTier = "all";
 let editingWord;
 let toastTimeout;
 
@@ -164,29 +172,64 @@ function emptyMarkup(symbol, heading, message, action, href) {
   return `<div class="empty-state"><span class="tile-icon sage">${icon(symbol)}</span><h2>${heading}</h2><p>${message}</p><a class="primary" href="${href}">${action}</a></div>`;
 }
 
+function bookWordTier(entry) {
+  const mistakes = Math.max(0, (entry.attempts || 0) - (entry.correct || 0));
+  return { ...tiers[Math.min(mistakes, tiers.length - 1)], mistakes };
+}
+
 function renderBook() {
   if (!state.words.length) {
     bookPanel.innerHTML = emptyMarkup("bookmark", "生词簿还是空的", "查到想记住的单词后，就可以把它加入这里。", "去查单词", "#lookup");
     return;
   }
   const filter = $("#book-filter")?.value ?? "";
-  bookPanel.innerHTML = `<div class="book-tools"><input type="search" id="book-filter" aria-label="筛选生词" placeholder="按英文或中文筛选" value="${safe(filter)}"><a href="#quiz" class="primary">${icon("practice")}考词练习</a></div><ul class="book-list" id="book-list"></ul>`;
+  const counts = { all: state.words.length };
+  for (const entry of state.words) {
+    const { id } = bookWordTier(entry);
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  const buttons = [{ id: "all", name: "全部" }, ...tiers].map(({ id, name, range }) => `
+    <button type="button" class="tier-filter tier-${id}" data-book-tier="${id}" aria-pressed="${id === bookTier}">
+      <span class="tier-filter-title"><strong>${name}</strong><span class="tier-count">${counts[id] ?? 0}</span></span>
+      ${range ? `<small>${range}</small>` : ""}
+    </button>`).join("");
+  bookPanel.innerHTML = `
+    <div class="book-tools">
+      <input type="search" id="book-filter" aria-label="筛选生词" placeholder="按英文或中文筛选" value="${safe(filter)}">
+      <a href="#quiz" class="primary">${icon("practice")}考词练习</a>
+    </div>
+    <div class="tier-controls">
+      <div class="tier-heading"><h2>生词档位</h2><p>按累计答错次数分档，跳过也计一次。</p></div>
+      <div class="tier-filters" role="group" aria-label="按生词档位筛选">${buttons}</div>
+    </div>
+    <ul class="book-list" id="book-list"></ul>`;
   renderBookRows(filter);
 }
 
 function renderBookRows(filter) {
   const needle = normalizeWord(filter);
-  const entries = state.words.filter(entry => entry.word.includes(needle) || entry.meaning.includes(needle));
-  $("#book-list").innerHTML = entries.map(entry => `
-    <li class="book-row">
-      <div><h3 lang="en">${safe(entry.word)}</h3><small>${entry.attempts ? `答对 ${entry.correct || 0}/${entry.attempts} 次` : "尚未练习"}</small></div>
-      <p>${safe(entry.meaning)}</p>
-      <div class="row-actions">
-        <button type="button" class="icon-button" title="朗读" aria-label="朗读 ${safe(entry.word)}" data-speak="${safe(entry.word)}">${icon("sound")}</button>
-        <button type="button" class="icon-button" title="编辑" aria-label="编辑 ${safe(entry.word)}" data-edit="${safe(entry.word)}">${icon("edit")}</button>
-        <button type="button" class="icon-button" title="移除" aria-label="移除 ${safe(entry.word)}" data-remove="${safe(entry.word)}">${icon("trash")}</button>
-      </div>
-    </li>`).join("") || '<li class="history-empty">没有匹配的生词。</li>';
+  const rows = [];
+  for (const entry of state.words) {
+    const { id, name, mistakes } = bookWordTier(entry);
+    if (bookTier !== "all" && id !== bookTier) continue;
+    if (!entry.word.includes(needle) && !entry.meaning.includes(needle)) continue;
+    const progress = entry.attempts ? `答对 ${entry.correct || 0}/${entry.attempts} 次` : "尚未练习";
+    rows.push(`
+      <li class="book-row">
+        <div>
+          <div class="book-word-heading"><h3 lang="en">${safe(entry.word)}</h3><span class="tier-badge tier-${id}">${name}</span></div>
+          <small>${progress} · 错 ${mistakes} 次</small>
+        </div>
+        <p>${safe(entry.meaning)}</p>
+        <div class="row-actions">
+          <button type="button" class="icon-button" title="朗读" aria-label="朗读 ${safe(entry.word)}" data-speak="${safe(entry.word)}">${icon("sound")}</button>
+          <button type="button" class="icon-button" title="编辑" aria-label="编辑 ${safe(entry.word)}" data-edit="${safe(entry.word)}">${icon("edit")}</button>
+          <button type="button" class="icon-button" title="移除" aria-label="移除 ${safe(entry.word)}" data-remove="${safe(entry.word)}">${icon("trash")}</button>
+        </div>
+      </li>`);
+  }
+  const emptyMessage = bookTier !== "all" && !needle ? "此档暂无生词。" : "没有匹配的生词。";
+  $("#book-list").innerHTML = rows.join("") || `<li class="history-empty">${emptyMessage}</li>`;
 }
 
 function openEditor(word = "") {
@@ -458,6 +501,13 @@ document.addEventListener("click", event => {
 
 bookPanel.addEventListener("input", event => {
   if (event.target.id === "book-filter") renderBookRows(event.target.value);
+});
+bookPanel.addEventListener("click", event => {
+  const button = event.target.closest("[data-book-tier]");
+  if (!button || button.dataset.bookTier === bookTier) return;
+  bookTier = button.dataset.bookTier;
+  bookPanel.querySelectorAll("[data-book-tier]").forEach(item => item.setAttribute("aria-pressed", item === button));
+  renderBookRows($("#book-filter").value);
 });
 quizPanel.addEventListener("submit", event => {
   if (event.target.id !== "quiz-form") return;

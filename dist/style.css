@@ -144,10 +144,35 @@ input::placeholder, textarea::placeholder { color: #69776e; }
 .book-card, .quiz-card { overflow: hidden; }
 .book-tools { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--stroke); }
 .book-tools input { width: min(320px, 100%); }
+.tier-controls { padding: 16px 20px; border-bottom: 1px solid var(--stroke); container-type: inline-size; }
+.tier-heading { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 11px; }
+.tier-heading h2 { font-size: 1rem; }
+.tier-heading p { font-size: .875rem; color: var(--muted); }
+.tier-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+@container (max-width: 585px) { .tier-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 280px) { .tier-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tier-hang { --tier-color: #285b45; --tier-fill: #e9f3e9; }
+.tier-top { --tier-color: #295777; --tier-fill: #eaf2f8; }
+.tier-elite { --tier-color: #654a82; --tier-fill: #f1ebf7; }
+.tier-npc { --tier-color: #73521f; --tier-fill: #f8efda; }
+.tier-rough { --tier-color: #89453e; --tier-fill: #faece8; }
+.tier-filter {
+  display: grid; align-content: center; gap: 3px; min-width: 0; min-height: 59px; padding: 7px 8px;
+  border: 1px solid var(--stroke); border-radius: 9px; text-align: left; font-size: .88rem;
+  background: #fafcf9; color: var(--tier-color, var(--green));
+}
+.tier-filter:hover, .tier-filter[aria-pressed="true"] { background: var(--tier-fill, var(--sage)); }
+.tier-filter[aria-pressed="true"] { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.tier-filter-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 4px; }
+.tier-filter-title strong { font-weight: 650; }
+.tier-count { min-width: 19px; padding: 1px 4px; border-radius: 20px; text-align: center; background: var(--tier-fill, var(--sage)); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.tier-filter small { color: var(--muted); font-size: .78rem; }
 .book-list { list-style: none; padding: 0; margin: 0; }
 .book-row { padding: 15px 20px; display: grid; grid-template-columns: minmax(125px, .6fr) minmax(0, 1.5fr) auto; gap: 14px; align-items: center; border-bottom: 1px solid #ebefe9; }
 .book-row:last-child { border: 0; }
+.book-word-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .book-row h3 { font: 700 1.36rem/1.2 var(--serif); overflow-wrap: anywhere; }
+.tier-badge { flex: none; border-radius: 20px; padding: 2px 7px; font-size: .78rem; font-weight: 650; color: var(--tier-color); background: var(--tier-fill); }
 .book-row p { color: var(--muted); white-space: pre-line; line-height: 1.55; overflow-wrap: anywhere; }
 .book-row small { display: block; font-size: .8rem; color: var(--muted); margin-top: 5px; }
 .row-actions { display: flex; gap: 3px; }
