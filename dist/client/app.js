@@ -5,7 +5,7 @@ import { renderStudy } from "./study.js";
 import { createSync } from "./sync.js";
 import { mountLibrary } from "./library.js";
 import { readWordbooks } from "./wordbooks.js";
-import { mnemonicFor } from "./mnemonics.js";
+import { renderEntryDetails } from "./entry-details.js";
 
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -37,6 +37,7 @@ let quiz;
 let wrongWords = [];
 let bookTier = "all";
 let editingWord;
+let editingReference;
 let editingImage;
 let imageRevision = 0;
 let imagePending = false;
@@ -51,11 +52,10 @@ let notifying = false;
 const sync = createSync(() => state, receiveSync, updateSyncStatus);
 const library = mountLibrary($("#wordbooks-panel"), $("#library-dialog"), {
   getBooks: () => state.wordbooks,
-  commit, safe, icon, search: searchWord, speak, toast, save: saveEntry,
-  lookup(word) {
-    if (location.hash === "#lookup") return lookup(word);
-    window.addEventListener("hashchange", () => { void lookup(word); }, { once: true });
-    location.hash = "lookup";
+  commit, safe, icon, speak, toast, save: saveEntry, resolve: resolveLibraryEntry, contains: hasSavedWord,
+  editNote(entry) {
+    openEditor(entry.word, entry);
+    $("#editor-mnemonic").focus();
   },
 });
 
@@ -246,9 +246,7 @@ function renderHistory() {
 function renderResult() {
   const entry = currentResult;
   if (!entry) return;
-  const saved = state.words.some(item => item.word === entry.word);
-  const { root, sound, related, note } = mnemonicFor(entry);
-  const aids = root || sound || related.length || note;
+  const saved = hasSavedWord(entry.word);
   lookupPanel.innerHTML = `
     <div class="panel-heading">
       <div>
@@ -261,21 +259,32 @@ function renderResult() {
         ${icon(saved ? "check" : "bookmark")}${saved ? "已收藏" : "加入生词簿"}
       </button>
     </div>
-    ${entry.lemma && entry.lemma !== entry.word ? `<p class="panel-message">词形原形 · ${safe(entry.lemma)}</p>` : ""}
-    <p class="meaning-list">${safe(entry.meaning)}</p>
-    ${entry.example ? `<p class="example-sentence" lang="en">${safe(entry.example)}</p>` : ""}
-    <section class="memory-aids" aria-labelledby="mnemonics-title">
-      <div class="aid-heading"><h3 id="mnemonics-title">辅助记忆</h3><button class="text-button" type="button" data-mnemonic="${safe(entry.word)}">${note ? "编辑我的助记" : "写一条助记"}</button></div>
-      ${root ? `<div><strong>词根与构词</strong><p>${safe(root)}</p></div>` : ""}
-      ${sound ? `<div><strong>中文谐音联想</strong><p>${safe(sound)}<small> · 发音以朗读为准</small></p></div>` : ""}
-      ${related.length ? `<div><strong>关联词</strong><div class="aid-links">${related.map(word => `<button class="chip" type="button" data-word="${safe(word)}">${safe(word)}</button>`).join("")}</div></div>` : ""}
-      ${note ? `<div><strong>我的助记</strong><p>${safe(note)}</p></div>` : ""}
-      ${aids ? "" : '<p class="muted">可以把你想到的词根、画面或联想记在这里。</p>'}
-    </section>`;
+    ${renderEntryDetails(entry, safe)}`;
+}
+
+async function resolveLibraryEntry({ word, meaning: bookMeaning }) {
+  const saved = state.words.find(item => item.word === word);
+  let dictionary;
+  let unavailable = false;
+  try {
+    dictionary = await searchWord(word);
+  } catch {
+    unavailable = true;
+  }
+  const meaning = saved?.meaning || bookMeaning || dictionary?.meaning || "";
+  return {
+    entry: { ...dictionary, ...saved, word, meaning, aliases: saved?.aliases ?? dictionary?.aliases ?? [] },
+    definitions: [["词书释义", bookMeaning], ["字典释义", dictionary?.meaning], ["我的释义", saved?.meaning]],
+    unavailable,
+  };
+}
+
+function hasSavedWord(word) {
+  return state.words.some(entry => entry.word === word);
 }
 
 function saveEntry(entry) {
-  if (!entry || state.words.some(word => word.word === entry.word)) return;
+  if (!entry || hasSavedWord(entry.word)) return;
   state.words.unshift({ ...entry, attempts: 0, correct: 0 });
   commit("已加入生词簿");
   renderResult();
@@ -376,10 +385,11 @@ function renderBookRows(filter) {
   $("#book-list").innerHTML = rows.join("") || `<li class="history-empty">${emptyMessage}</li>`;
 }
 
-function openEditor(word = "") {
+function openEditor(word = "", fallback) {
   const entry = state.words.find(item => item.word === word);
-  const reference = entry ?? (currentResult?.word === word ? currentResult : undefined);
+  const reference = entry ?? fallback ?? (currentResult?.word === word ? currentResult : undefined);
   editingWord = entry?.word;
+  editingReference = reference;
   $("#dialog-title").textContent = entry ? "编辑生词" : "添加生词";
   $("#editor-word").value = word;
   $("#editor-meaning").value = reference?.meaning ?? "";
@@ -455,7 +465,7 @@ function editWord(event) {
     return;
   }
   const index = state.words.findIndex(entry => entry.word === editingWord);
-  const reference = currentResult?.word === word ? currentResult : undefined;
+  const reference = editingReference?.word === word ? editingReference : undefined;
   const entry = { ...(state.words[index] ?? reference), word, meaning, aliases: meaningParts($("#editor-aliases").value) };
   const mnemonic = $("#editor-mnemonic").value.trim();
   if (mnemonic) entry.mnemonic = mnemonic;
@@ -484,6 +494,7 @@ function editWord(event) {
   editor.close();
   renderResult();
   renderBook();
+  if (location.hash === "#books") library.refreshWord(word);
   if (!quiz) renderQuiz();
 }
 
@@ -718,9 +729,12 @@ document.addEventListener("click", event => {
   if (word) lookup(word);
   if (audible) speak(audible);
   if (edit) openEditor(edit);
-  if (button.dataset.mnemonic) {
-    openEditor(button.dataset.mnemonic);
-    $("#editor-mnemonic").focus();
+  if (lookupPanel.contains(button)) {
+    if (button.dataset.relatedWord) void lookup(button.dataset.relatedWord);
+    if (button.dataset.entryNote) {
+      openEditor(button.dataset.entryNote);
+      $("#editor-mnemonic").focus();
+    }
   }
   if (remove && confirm(`从生词簿移除 “${remove}”？`)) {
     state.words = state.words.filter(entry => entry.word !== remove);

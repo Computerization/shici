@@ -131,6 +131,10 @@ input::placeholder, textarea::placeholder { color: #69776e; }
 .memory-aids p { margin-top: 3px; line-height: 1.67; overflow-wrap: anywhere; }
 .memory-aids small { font-size: .83rem; color: var(--muted); }
 .aid-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.entry-definition { margin-top: 14px; }
+.entry-definition h3 { font-size: .9rem; color: var(--green); }
+.entry-definition .meaning-list { margin-top: 4px; }
+.entry-phonetic { color: var(--muted); }
 .work-panel p + button { margin-top: 14px; }
 .panel-message { margin-top: 8px; color: var(--muted); line-height: 1.6; }
 .form-error { color: #9c382c; font-size: .9rem; }
@@ -293,8 +297,12 @@ input::placeholder, textarea::placeholder { color: #69776e; }
 .volume-word strong, .volume-word span { overflow-wrap: anywhere; }
 .volume-word span { color: var(--muted); }
 .library-dialog { width: min(550px, calc(100% - 28px)); }
+.volume-detail-dialog { width: min(620px, calc(100% - 28px)); max-height: 86dvh; overflow: auto; }
+.detail-toolbar { flex-wrap: wrap; }
+.detail-toolbar [data-save-details] { margin-left: auto; }
 .library-dialog #library-file-status:empty { display: none; }
 .flash-block .quiz-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.flash-details { margin-bottom: 17px; }
 .flash-block .quiz-actions { margin-top: 12px; }
 @media (max-width: 960px) {
   .workspace { grid-template-columns: 174px minmax(0, 1fr); }

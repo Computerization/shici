@@ -1,14 +1,18 @@
 import { dayKey } from "./learning.js";
 import { bookEntries, parseBookText, planWordbook, readBookPdf } from "./wordbooks.js";
+import { renderEntryDetails } from "./entry-details.js";
 
 const dateLabel = date => date.slice(5).replace("-", "月") + "日";
 
 export function mountLibrary(panel, editor, actions) {
-  const { getBooks, commit, safe, icon, search, lookup, save, speak, toast } = actions;
+  const { getBooks, commit, safe, icon, resolve, contains, editNote, save, speak, toast } = actions;
   const form = editor.querySelector("form");
   const fileInput = editor.querySelector("#library-file");
   const draft = editor.querySelector("#library-draft");
   const fileStatus = editor.querySelector("#library-file-status");
+  const detailsDialog = document.querySelector("#volume-detail-dialog");
+  const detailsTitle = detailsDialog.querySelector("#volume-detail-title");
+  const detailsBody = detailsDialog.querySelector("#volume-detail-body");
   let selected;
   let entries = [];
   let pendingFile = false;
@@ -17,6 +21,9 @@ export function mountLibrary(panel, editor, actions) {
   let session;
   let listLimit = 30;
   let query = "";
+  let dialogSource;
+  let dialogDetails;
+  let dialogRevision = 0;
 
   function activeBook() {
     return getBooks().find(book => book.id === selected);
@@ -58,8 +65,8 @@ export function mountLibrary(panel, editor, actions) {
   function wordRows() {
     const needle = query.toLowerCase().trim();
     const filtered = entries.filter(entry => entry.word.includes(needle) || entry.meaning.includes(needle));
-    return (filtered.slice(0, listLimit).map(entry => `<button type="button" class="volume-word" data-volume-lookup="${safe(entry.word)}">
-      <strong lang="en">${safe(entry.word)}</strong><span>${safe(entry.meaning || "点击查词")}</span></button>`).join("") || '<p class="muted">没有匹配的词。</p>') +
+    return (filtered.slice(0, listLimit).map(entry => `<button type="button" class="volume-word" data-volume-word="${safe(entry.word)}">
+      <strong lang="en">${safe(entry.word)}</strong><span>${safe(entry.meaning || "查看详情")}</span></button>`).join("") || '<p class="muted">没有匹配的词。</p>') +
       (filtered.length > listLimit ? '<button type="button" class="text-button" id="more-volume-words">显示更多</button>' : "");
   }
 
@@ -109,6 +116,58 @@ export function mountLibrary(panel, editor, actions) {
       </details>`;
   }
 
+  function phoneticMarkup(entry) {
+    return entry.phonetic ? `<span lang="en" class="entry-phonetic">/${safe(entry.phonetic)}/</span>` : "";
+  }
+
+  function saveButton(entry) {
+    const saved = contains(entry.word);
+    return `<button type="button" class="secondary" data-save-details ${saved || !entry.meaning ? "disabled" : ""}>${saved ? "已收藏" : "加入生词簿"}</button>`;
+  }
+
+  function infoMarkup(data) {
+    const notice = data.unavailable ? "字典补充暂时无法读取。" : data.entry.meaning ? "" : "暂未收录这个词的释义。";
+    return (notice ? `<p class="panel-message">${notice}</p>` : "") + renderEntryDetails(data.entry, safe, data.definitions);
+  }
+
+  async function showWordDetails(source) {
+    const revision = ++dialogRevision;
+    dialogSource = source;
+    dialogDetails = undefined;
+    detailsTitle.textContent = source.word;
+    detailsBody.innerHTML = '<p class="panel-message">正在读取词条…</p>';
+    if (!detailsDialog.open) detailsDialog.showModal();
+    const result = await resolve(source);
+    if (revision !== dialogRevision || !detailsDialog.open) return;
+    dialogDetails = result;
+    detailsBody.innerHTML = `
+      <div class="word-meta detail-toolbar">
+        ${phoneticMarkup(result.entry)}
+        <button class="icon-button" data-speak="${safe(source.word)}" type="button" aria-label="朗读单词">${icon("sound")}</button>
+        ${saveButton(result.entry)}
+      </div>
+      ${infoMarkup(result)}`;
+  }
+
+  function handleEntryAction(button, data) {
+    if (button.dataset.relatedWord) {
+      const word = button.dataset.relatedWord;
+      void showWordDetails(entries.find(item => item.word === word) ?? { word });
+      return true;
+    }
+    if (button.dataset.entryNote && data) {
+      editNote(data.entry);
+      return true;
+    }
+    if (button.hasAttribute("data-save-details") && data?.entry.meaning) {
+      save(data.entry);
+      button.textContent = "已收藏";
+      button.disabled = true;
+      return true;
+    }
+    return false;
+  }
+
   function renderFlash(focus = false) {
     const content = panel.querySelector("#volume-content");
     if (!session) return;
@@ -123,15 +182,15 @@ export function mountLibrary(panel, editor, actions) {
         <div class="quiz-head"><span>${dateLabel(session.date)}的任务</span><span>第 ${session.index + 1} / ${session.entries.length} 词</span></div>
         <progress class="quiz-progress" aria-label="背词进度" value="${session.index}" max="${session.entries.length}"></progress>
         <div class="quiz-prompt"><h2 class="word-display" lang="en">${safe(entry.word)}</h2><button class="icon-button" type="button" id="speak-volume" aria-label="朗读单词">${icon("sound")}</button></div>
-        ${session.revealed ? `<p class="meaning-list">${safe(session.meaning || "词典中暂未收录释义。")}</p>` : ""}
-        <div class="quiz-actions">${session.revealed ?
-          `<button type="button" class="primary" id="learn-volume">记为已学</button><button type="button" class="secondary" id="save-volume" ${session.meaning ? "" : "disabled"}>加入生词簿</button>` :
+        ${session.details ? `<section class="flash-details" aria-label="单词详情" tabindex="-1">${phoneticMarkup(session.details.entry)}${infoMarkup(session.details)}</section>` : ""}
+        <div class="quiz-actions">${session.details ?
+          `<button type="button" class="primary" id="learn-volume">记为已学</button>${saveButton(session.details.entry)}` :
           '<button type="button" class="primary" id="reveal-volume">显示释义</button>'}
           <button type="button" class="secondary" id="skip-volume">稍后再学</button>
           <button type="button" class="text-button" id="finish-volume">回到计划</button>
         </div>
       </section>`;
-    if (focus) content.querySelector(".primary")?.focus();
+    if (focus) content.querySelector(".flash-details, .primary")?.focus();
   }
 
   function beginDay(book, date) {
@@ -141,31 +200,34 @@ export function mountLibrary(panel, editor, actions) {
     const pending = new Set(day.words.filter(word => !learned.has(word)));
     const queue = entries.filter(entry => pending.has(entry.word));
     if (queue.length) {
-      session = { bookId: book.id, date, entries: queue, index: 0, finished: 0, revealed: false, meaning: "" };
+      session = { bookId: book.id, date, entries: queue, index: 0, finished: 0, details: null };
       renderFlash(true);
     }
   }
 
-  async function reveal(button) {
+  async function reveal(button, focus = true) {
     const activeSession = session;
     const entry = session?.entries[session.index];
     if (!entry) return;
-    button.disabled = true;
-    button.textContent = "正在读取…";
-    let meaning = entry.meaning;
-    if (!meaning) {
-      try { meaning = (await search(entry.word))?.meaning ?? ""; }
-      catch { toast("词典暂时无法加载。"); }
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在读取…";
     }
+    const data = await resolve(entry);
     if (activeSession !== session || entry !== session.entries[session.index]) return;
-    session.meaning = meaning;
-    session.revealed = true;
-    renderFlash(true);
+    session.details = data;
+    renderFlash(focus);
   }
 
   document.querySelector("#open-library-editor").addEventListener("click", openEditor);
   editor.querySelector("#close-library-editor").addEventListener("click", () => editor.close());
   editor.addEventListener("close", () => { fileRevision++; pendingFile = false; });
+  detailsDialog.querySelector("#close-volume-detail").addEventListener("click", () => detailsDialog.close());
+  detailsDialog.addEventListener("close", () => { dialogRevision++; dialogSource = dialogDetails = undefined; });
+  detailsBody.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (button) handleEntryAction(button, dialogDetails);
+  });
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files[0];
     if (!file) return;
@@ -256,10 +318,12 @@ export function mountLibrary(panel, editor, actions) {
       void render();
       return;
     }
-    if (button.dataset.volumeLookup) {
-      lookup(button.dataset.volumeLookup);
+    if (button.dataset.volumeWord) {
+      const entry = entries.find(item => item.word === button.dataset.volumeWord);
+      if (entry) void showWordDetails(entry);
       return;
     }
+    if (handleEntryAction(button, session?.details)) return;
     if (button.dataset.planDay && book) beginDay(book, button.dataset.planDay);
     if (button.id === "retry-volume") void render();
     if (button.id === "more-volume-words") {
@@ -270,13 +334,6 @@ export function mountLibrary(panel, editor, actions) {
     switch (button.id) {
       case "reveal-volume": void reveal(button); break;
       case "speak-volume": if (entry) speak(entry.word); break;
-      case "save-volume":
-        if (entry && session.meaning) {
-          save({ word: entry.word, meaning: session.meaning, aliases: [] });
-          button.textContent = "已收藏";
-          button.disabled = true;
-        }
-        break;
       case "learn-volume":
         if (entry && book && !book.learned.includes(entry.word)) {
           book.learned.push(entry.word);
@@ -290,8 +347,7 @@ export function mountLibrary(panel, editor, actions) {
       case "skip-volume":
         if (session) {
           session.index++;
-          session.revealed = false;
-          session.meaning = "";
+          session.details = null;
           renderFlash(true);
         }
         break;
@@ -301,5 +357,10 @@ export function mountLibrary(panel, editor, actions) {
         break;
     }
   });
-  return { render };
+  function refreshWord(word) {
+    if (detailsDialog.open && dialogSource?.word === word) void showWordDetails(dialogSource);
+    if (session?.details && session.entries[session.index]?.word === word) void reveal(undefined, false);
+  }
+
+  return { render, refreshWord };
 }

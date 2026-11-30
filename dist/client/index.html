@@ -145,6 +145,13 @@
       <button type="submit" class="primary">保存词书</button>
     </form>
   </dialog>
+  <dialog id="volume-detail-dialog" class="word-dialog volume-detail-dialog" aria-labelledby="volume-detail-title">
+    <div class="dialog-heading">
+      <h2 id="volume-detail-title" class="word-display" lang="en"></h2>
+      <button type="button" id="close-volume-detail" class="icon-button" aria-label="关闭单词详情"><svg><use href="#i-close"></use></svg></button>
+    </div>
+    <div id="volume-detail-body" aria-live="polite"></div>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>
