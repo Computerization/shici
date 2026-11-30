@@ -17,6 +17,7 @@ const tiers = [
 ];
 const lookupPanel = $("#lookup-panel");
 const scanPanel = $("#scan-panel");
+const historyPanel = $("#history");
 const bookPanel = $("#book-panel");
 const quizPanel = $("#quiz-panel");
 const editor = $("#word-dialog");
@@ -111,8 +112,15 @@ function speak(word) {
 
 function renderHistory() {
   $("#clear-history").hidden = !state.history.length;
-  $("#history").innerHTML = state.history.length
-    ? state.history.map(entry => `<button class="history-row" type="button" data-word="${safe(entry.word)}"><strong>${safe(entry.word)}</strong><span>${safe(entry.meaning.replace(/\n/g, " "))}</span></button>`).join("")
+  historyPanel.innerHTML = state.history.length
+    ? state.history.map(entry => {
+        const word = safe(entry.word);
+        const meaning = safe(entry.meaning.replace(/\n/g, " "));
+        return `<div class="history-row">
+          <button class="history-entry" type="button" data-word="${word}"><strong lang="en">${word}</strong><span>${meaning}</span></button>
+          <button class="icon-button history-remove" type="button" data-remove-history="${word}" aria-label="删除 ${word} 的查询记录" title="删除这条查询记录">${icon("close")}</button>
+        </div>`;
+      }).join("")
     : `<div class="history-empty">${icon("clock")}<span>查过的单词会显示在这里。</span></div>`;
 }
 
@@ -416,6 +424,18 @@ $("#clear-history").addEventListener("click", () => {
   state.history = [];
   commit();
   renderHistory();
+});
+historyPanel.addEventListener("click", event => {
+  const button = event.target.closest("[data-remove-history]");
+  if (!button) return;
+  const index = state.history.findIndex(entry => entry.word === button.dataset.removeHistory);
+  if (index < 0) return;
+  state.history.splice(index, 1);
+  commit();
+  renderHistory();
+  const remaining = historyPanel.querySelectorAll("[data-remove-history]");
+  const nextButton = remaining[Math.min(index, remaining.length - 1)];
+  (nextButton ?? $("#lookup-input")).focus({ preventScroll: true });
 });
 
 const imageInput = $("#image-input");

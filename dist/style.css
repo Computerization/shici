@@ -110,12 +110,16 @@ input::placeholder, textarea::placeholder { color: #69776e; }
 .muted { color: var(--muted); }
 .history-empty { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .9rem; padding: 16px 20px; }
 .history-empty svg { width: 18px; height: 18px; }
-.history-row { width: 100%; text-align: left; border: 0; border-bottom: 1px solid #ebefe9; background: none; display: grid; grid-template-columns: minmax(130px, .55fr) minmax(0, 1.6fr); align-items: center; padding: 13px 20px; gap: 14px; color: var(--ink); }
+.history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid #ebefe9; }
 .history-row:first-child { border-radius: 16px 16px 0 0; }
 .history-row:last-child { border-bottom: 0; border-radius: 0 0 16px 16px; }
 .history-row:only-child { border-radius: 16px; }
-.history-row:hover { background: #f5f9f3; }
-.history-row span { color: var(--muted); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-entry { align-self: stretch; display: grid; grid-template-columns: minmax(130px, .55fr) minmax(0, 1.6fr); align-items: center; gap: 14px; min-width: 0; padding: 13px 20px; border: 0; border-radius: inherit; background: none; color: var(--ink); text-align: left; }
+.history-entry:hover { background: #f5f9f3; }
+.history-entry strong, .history-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-entry span { color: var(--muted); font-size: .9rem; }
+.history-remove { margin-inline-end: 7px; }
+.history-remove svg { width: 17px; height: 17px; }
 .work-panel { margin-top: 20px; scroll-margin-top: 16px; }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .panel-heading > div { min-width: 0; }
@@ -225,6 +229,6 @@ input::placeholder, textarea::placeholder { color: #69776e; }
   .book-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
   .book-row p { grid-row: 2; grid-column: 1 / -1; }
   .book-row .row-actions { grid-row: 1; grid-column: 2; }
-  .history-row { grid-template-columns: minmax(95px, .7fr) minmax(0, 1fr); padding-inline: 14px; gap: 8px; }
+  .history-entry { grid-template-columns: minmax(74px, .7fr) minmax(0, 1fr); padding-inline: 14px 6px; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
