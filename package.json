@@ -8,11 +8,7 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "build": "node scripts/build-site.mjs",
-    "desktop": "electron .",
-    "build:windows": "electron-builder --win nsis --x64 --publish never"
-  },
-  "devDependencies": {
-    "electron": "45.5.0",
-    "electron-builder": "26.18.0"
+    "desktop": "node desktop/node_modules/electron/cli.js .",
+    "build:windows": "node desktop/node_modules/electron-builder/cli.js --win nsis --x64 --publish never"
   }
 }

@@ -4,5 +4,6 @@
 /dist/server/
 /dist/.openai/
 /node_modules/
+/desktop/node_modules/
 /.desktop-cache/
 /release/

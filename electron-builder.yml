@@ -1,5 +1,6 @@
 appId: com.shici.wordbook
 productName: 拾词
+electronVersion: 45.5.0
 directories:
   output: release
 files:
