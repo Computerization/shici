@@ -2,3 +2,4 @@
 /.site-*
 /*.tar.gz
 /dist/server/
+/dist/.openai/
