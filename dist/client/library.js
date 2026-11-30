@@ -5,7 +5,7 @@ import { renderEntryDetails } from "./entry-details.js";
 const dateLabel = date => date.slice(5).replace("-", "月") + "日";
 
 export function mountLibrary(panel, editor, actions) {
-  const { getBooks, commit, safe, icon, resolve, contains, editNote, save, speak, toast } = actions;
+  const { getBooks, commit, commitLearning, safe, icon, resolve, contains, editNote, save, speak, toast } = actions;
   const form = editor.querySelector("form");
   const fileInput = editor.querySelector("#library-file");
   const draft = editor.querySelector("#library-draft");
@@ -337,7 +337,7 @@ export function mountLibrary(panel, editor, actions) {
       case "learn-volume":
         if (entry && book && !book.learned.includes(entry.word)) {
           book.learned.push(entry.word);
-          if (!commit()) {
+          if (!commitLearning(entry.word)) {
             book.learned.pop();
             return;
           }

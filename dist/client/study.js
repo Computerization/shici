@@ -91,14 +91,16 @@ function drawMemory(panel, word, now) {
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   const ctx = canvas.getContext("2d");
+  const palette = getComputedStyle(canvas);
+  const accent = palette.getPropertyValue("--accent").trim();
   ctx.scale(ratio, ratio);
   const left = 42, right = width - 10, top = 11, bottom = height - 23;
   const floor = Math.max(0, Math.floor(chart.chance(chart.range) * 10) / 10 - .1);
   const x = days => left + (right - left) * days / chart.range;
   const y = chance => bottom - (bottom - top) * (chance - floor) / (1 - floor);
   ctx.font = "12px sans-serif";
-  ctx.fillStyle = "#56695e";
-  ctx.strokeStyle = "#e0e8df";
+  ctx.fillStyle = palette.getPropertyValue("--muted").trim();
+  ctx.strokeStyle = palette.getPropertyValue("--stroke").trim();
   for (const rate of [1, (1 + floor) / 2, floor]) {
     const level = y(rate);
     ctx.beginPath();
@@ -110,14 +112,14 @@ function drawMemory(panel, word, now) {
   ctx.fillText("0", left, height - 4);
   ctx.textAlign = "right";
   ctx.fillText(duration(chart.range), right, height - 4);
-  ctx.strokeStyle = "#a5883b";
+  ctx.strokeStyle = palette.getPropertyValue("--warn").trim();
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
   ctx.moveTo(x(chart.dueInDays), top);
   ctx.lineTo(x(chart.dueInDays), bottom);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.strokeStyle = "#2e684f";
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let step = 0; step <= 70; step++) {
@@ -125,7 +127,7 @@ function drawMemory(panel, word, now) {
     ctx.lineTo(x(days), y(chart.chance(days)));
   }
   ctx.stroke();
-  ctx.fillStyle = "#2e684f";
+  ctx.fillStyle = accent;
   ctx.beginPath();
   ctx.arc(x(chart.past), y(chart.chance(chart.past)), 4.5, 0, Math.PI * 2);
   ctx.fill();

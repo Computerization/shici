@@ -6,6 +6,7 @@ import { createSync } from "./sync.js";
 import { mountLibrary } from "./library.js";
 import { readWordbooks } from "./wordbooks.js";
 import { renderEntryDetails } from "./entry-details.js";
+import { creditWord, mountWardrobe, readAppearance } from "./appearance.js";
 
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -13,7 +14,7 @@ const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 const key = "shici-wordbook-v1";
-const labels = { lookup: "查单词", book: "生词簿", books: "词书计划", today: "今日学习", quiz: "考词练习" };
+const labels = { lookup: "查单词", book: "生词簿", books: "词书计划", today: "今日学习", quiz: "考词练习", looks: "我的装扮" };
 const tiers = [
   { id: "hang", name: "夯", range: "0 次" },
   { id: "top", name: "顶级", range: "1 次" },
@@ -52,12 +53,13 @@ let notifying = false;
 const sync = createSync(() => state, receiveSync, updateSyncStatus);
 const library = mountLibrary($("#wordbooks-panel"), $("#library-dialog"), {
   getBooks: () => state.wordbooks,
-  commit, safe, icon, speak, toast, save: saveEntry, resolve: resolveLibraryEntry, contains: hasSavedWord,
+  commit, commitLearning, safe, icon, speak, toast, save: saveEntry, resolve: resolveLibraryEntry, contains: hasSavedWord,
   editNote(entry) {
     openEditor(entry.word, entry);
     $("#editor-mnemonic").focus();
   },
 });
+const renderWardrobe = mountWardrobe($("#wardrobe-panel"), $("#wardrobe-dialog"), () => state.appearance, saveAppearance);
 
 function storedValue(name) {
   try { return localStorage.getItem(name); } catch { return null; }
@@ -72,11 +74,14 @@ function readState() {
 }
 
 function normalizedState(stored) {
+  const words = Array.isArray(stored.words) ? stored.words : [];
+  const wordbooks = readWordbooks(stored.wordbooks);
   return {
-    words: Array.isArray(stored.words) ? stored.words : [],
+    words,
     history: Array.isArray(stored.history) ? stored.history : [],
     learning: learningState(stored.learning),
-    wordbooks: readWordbooks(stored.wordbooks),
+    wordbooks,
+    appearance: readAppearance(stored.appearance, words, wordbooks),
   };
 }
 
@@ -106,6 +111,26 @@ function commit(message) {
   return saved;
 }
 
+function saveAppearance(next) {
+  const update = { ...state, appearance: next };
+  if (!saveState(update)) {
+    toast("浏览器无法保存装扮，本次更改未生效。");
+    return false;
+  }
+  state = update;
+  renderAppearance();
+  sync.markDirty();
+  return true;
+}
+
+function commitLearning(word, message) {
+  const previous = state.appearance;
+  if (word) state.appearance = creditWord(previous, word);
+  if (commit(message)) return true;
+  state.appearance = previous;
+  return false;
+}
+
 function receiveSync(data) {
   const next = normalizedState(data);
   if (!saveState(next)) return false;
@@ -117,6 +142,7 @@ function receiveSync(data) {
   if (location.hash === "#book") renderBook();
   if (location.hash === "#books") void library.render();
   if (location.hash === "#quiz" && !quiz) renderQuiz();
+  if (location.hash === "#looks") renderWardrobe();
   return true;
 }
 
@@ -188,6 +214,17 @@ function scrollToPanel(panel) {
   panel.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
+function renderAppearance() {
+  const { theme, avatar, frame } = state.appearance;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.pure = state.learning.settings.pure;
+  const topAvatar = $("#top-avatar");
+  topAvatar.dataset.avatar = avatar;
+  topAvatar.dataset.frame = frame;
+  const canvas = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
+  $('meta[name="theme-color"]').content = canvas;
+}
+
 function renderCounts() {
   const count = state.words.length;
   const practiced = state.words.filter(entry => entry.attempts > 0).length;
@@ -196,6 +233,7 @@ function renderCounts() {
   $("#shelf-caption").textContent = `练习过 ${practiced} 个单词`;
   $("#shelf-progress").style.width = (count ? practiced / count * 100 : 0) + "%";
   $("#book-summary").textContent = `共 ${count} 个生词`;
+  renderAppearance();
 }
 
 function route() {
@@ -213,6 +251,7 @@ function route() {
   if (page === "books") void library.render();
   if (page === "quiz") renderQuiz();
   if (page === "today") renderToday();
+  if (page === "looks") renderWardrobe();
 }
 
 function speak(word) {
@@ -557,8 +596,8 @@ function submitAnswer(text, skipped = false) {
     saved.attempts = (saved.attempts || 0) + 1;
     saved.correct = (saved.correct || 0) + Number(correct);
     if (!skipped) answer.review = recordPractice(saved, state.learning, correct);
-    commit();
   }
+  if (saved || correct) commitLearning(correct ? entry.word : null);
   renderQuiz(true);
 }
 
@@ -576,8 +615,8 @@ function reviewAnswer() {
     saved.aliases = [...new Set([...(saved.aliases ?? []), ...aliases])];
     saved.correct = (saved.correct || 0) + 1;
     correctPractice(saved, result.review);
-    commit("已记住这个答案");
   }
+  commitLearning(result.entry.word, saved ? "已记住这个答案" : undefined);
   renderQuiz(true);
 }
 
@@ -699,15 +738,6 @@ pasteImage.addEventListener("keydown", event => {
 imageInput.addEventListener("change", () => {
   scanImage(imageInput.files[0]);
   imageInput.value = "";
-});
-$("#scan-example").addEventListener("click", async () => {
-  try {
-    const response = await fetch(new URL("assets/sample.png", import.meta.url));
-    if (!response.ok) throw new Error();
-    await scanImage(await response.blob());
-  } catch {
-    toast("示例图片暂时无法加载。");
-  }
 });
 uploadActions.addEventListener("dragover", event => {
   event.preventDefault();
@@ -881,6 +911,7 @@ window.addEventListener("storage", event => {
   if (location.hash === "#quiz" && !quiz) renderQuiz();
   if (location.hash === "#today") renderToday();
   if (location.hash === "#books") void library.render();
+  if (location.hash === "#looks") renderWardrobe();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
