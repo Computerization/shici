@@ -14,7 +14,7 @@ function isPlan(plan) {
 
 function isBook(book) {
   return typeof book?.id === "string" && typeof book.name === "string" && strings(book.learned)
-    && (book.source === "sat-1120" || (Array.isArray(book.entries) && book.entries.every(wordRecord)))
+    && (typeof book.source === "string" || (Array.isArray(book.entries) && book.entries.every(wordRecord)))
     && (book.plan == null || isPlan(book.plan));
 }
 

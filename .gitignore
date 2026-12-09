@@ -13,6 +13,9 @@
 # Desktop test & cache artifacts
 /.desktop-cache/
 
+# Personal / non-deployed wordbook data
+/dist/client/assets/sat-1120.json
+
 # Logs & environment
 *.log
 npm-debug.log*

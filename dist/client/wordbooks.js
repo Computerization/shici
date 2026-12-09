@@ -1,27 +1,16 @@
 import { isEnglish, normalizeWord } from "./words.js";
 
-const satId = "sat-1120";
 const dayMs = 86_400_000;
 const partOfSpeech = /^(?:adj|adv|v(?:\.?[ti])?|n|prep|pron|conj|int)\.?\s*$/i;
 const trailingPartOfSpeech = /\s+(?:adj|adv|v(?:\.?[ti])?|n|prep|pron|conj|int)\.\s*$/i;
-let satEntries;
 
 export function readWordbooks(raw) {
-  return Array.isArray(raw) ? raw : [{ id: satId, name: "SAT 词汇", source: satId, learned: [] }];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(book => book && !book.source && Array.isArray(book.entries));
 }
 
 export async function bookEntries(book) {
-  if (book.source !== satId) return book.entries;
-  if (!satEntries) {
-    satEntries = fetch(new URL("./assets/sat-1120.json", import.meta.url))
-      .then(response => {
-        if (!response.ok) throw Error("SAT 词书暂时无法加载，请重试。");
-        return response.json();
-      })
-      .then(entries => entries.map(([word, meaning]) => ({ word, meaning })))
-      .catch(error => { satEntries = undefined; throw error; });
-  }
-  return satEntries;
+  return Array.isArray(book?.entries) ? book.entries : [];
 }
 
 export function parseBookText(text) {

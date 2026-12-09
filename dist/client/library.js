@@ -45,14 +45,17 @@ export function mountLibrary(panel, editor, actions) {
     const book = activeBook() ?? books[0];
     selected = book?.id;
     const revision = ++viewRevision;
+    if (!book) {
+      panel.innerHTML = `<div class="empty-state"><h2>还没有词书</h2><p>导入 PDF、TXT 或 CSV，或手动输入词表，即可安排每日背词计划。</p><button type="button" class="primary" id="empty-open-library">${icon("plus")}新增词书</button></div>`;
+      return;
+    }
     panel.innerHTML = `
       <div class="library-layout">
         <aside class="library-shelf" aria-label="我的词书"><h2>我的词书</h2>
           ${books.map(item => `<button type="button" class="volume-link" data-volume="${safe(item.id)}" aria-pressed="${item.id === selected}">${icon("book")}<span>${safe(item.name)}</span></button>`).join("")}
         </aside>
-        <div id="volume-content" class="volume-content">${book ? '<p class="volume-block muted" role="status">正在打开词书…</p>' : '<p class="volume-block muted">添加一本自己的词书，开始安排学习。</p>'}</div>
+        <div id="volume-content" class="volume-content"><p class="volume-block muted" role="status">正在打开词书…</p></div>
       </div>`;
-    if (!book) return;
     try {
       const loaded = await bookEntries(book);
       if (revision !== viewRevision) return;
@@ -315,6 +318,10 @@ export function mountLibrary(panel, editor, actions) {
     const button = event.target.closest("button");
     if (!button) return;
     const book = activeBook();
+    if (button.id === "empty-open-library") {
+      openEditor();
+      return;
+    }
     if (button.dataset.volume) {
       selected = button.dataset.volume;
       session = undefined;
