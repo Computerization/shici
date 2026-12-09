@@ -5,6 +5,7 @@
 # Build & packaging outputs
 /dist/server/
 /dist/.openai/
+/_site/
 /release/
 /source-*
 /.site-*

@@ -25,13 +25,36 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare static site with cache-busting asset versions
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            const v = (process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 8);
+            fs.rmSync("_site", { recursive: true, force: true });
+            fs.cpSync("dist/client", "_site", { recursive: true });
+            const indexPath = path.join("_site", "index.html");
+            let html = fs.readFileSync(indexPath, "utf8");
+            html = html
+              .replace(/href="style\.css"/g, `href="style.css?v=${v}"`)
+              .replace(/src="app\.js"/g, `src="app.js?v=${v}"`);
+            fs.writeFileSync(indexPath, html);
+            for (const name of fs.readdirSync("_site")) {
+              if (!name.endsWith(".js") || name === "reminders-sw.js") continue;
+              const filePath = path.join("_site", name);
+              const content = fs.readFileSync(filePath, "utf8");
+              const updated = content.replace(/from "\.\/([a-z0-9-]+\.js)"/g, `from "./$1?v=${v}"`);
+              if (updated !== content) fs.writeFileSync(filePath, updated);
+            }
+          '
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload static client artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/client
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment

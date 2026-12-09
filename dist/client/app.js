@@ -70,7 +70,12 @@ function storedValue(name) {
 
 function readState() {
   try {
-    return normalizedState(JSON.parse(localStorage.getItem(key) ?? "{}"));
+    const raw = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const next = normalizedState(raw);
+    if (Array.isArray(raw.wordbooks) && raw.wordbooks.length !== next.wordbooks.length) {
+      saveState(next);
+    }
+    return next;
   } catch {
     return normalizedState({});
   }
