@@ -44,10 +44,10 @@ export function mountLibrary(panel, editor, actions) {
     const revision = ++viewRevision;
     panel.innerHTML = `
       <div class="library-layout">
-        <aside class="card library-shelf" aria-label="我的词书"><h2>我的词书</h2>
+        <aside class="library-shelf" aria-label="我的词书"><h2>我的词书</h2>
           ${books.map(item => `<button type="button" class="volume-link" data-volume="${safe(item.id)}" aria-pressed="${item.id === selected}">${icon("book")}<span>${safe(item.name)}</span></button>`).join("")}
         </aside>
-        <div id="volume-content" class="volume-content">${book ? '<p class="card volume-block muted" role="status">正在打开词书…</p>' : '<p class="card volume-block muted">添加一本自己的词书，开始安排学习。</p>'}</div>
+        <div id="volume-content" class="volume-content">${book ? '<p class="volume-block muted" role="status">正在打开词书…</p>' : '<p class="volume-block muted">添加一本自己的词书，开始安排学习。</p>'}</div>
       </div>`;
     if (!book) return;
     try {
@@ -58,7 +58,7 @@ export function mountLibrary(panel, editor, actions) {
       else renderVolume(book);
     } catch {
       if (revision === viewRevision) panel.querySelector("#volume-content").innerHTML =
-        '<div class="card volume-block"><p>这本词书暂时无法加载。</p><button type="button" class="secondary" id="retry-volume">重试</button></div>';
+        '<div class="volume-block"><p>这本词书暂时无法加载。</p><button type="button" class="secondary" id="retry-volume">重试</button></div>';
     }
   }
 
@@ -81,7 +81,7 @@ export function mountLibrary(panel, editor, actions) {
     const next = plan?.days.find(day => day.date > today && day.words.some(word => !learned.has(word)));
     const defaults = { start: today, cycle: Math.min(30, Math.max(remaining, 1)), studyDays: Math.min(20, Math.max(remaining, 1)), total: Math.min(remaining, 100) };
     content.innerHTML = `
-      <section class="card volume-block">
+      <section class="volume-block">
         <header class="volume-head"><div><h2>${safe(book.name)}</h2><p>${entries.length} 个词 · 已学 ${entries.length - remaining} 个</p></div>
           ${due ? `<button type="button" class="primary" data-plan-day="${due.date}">开始背词</button>` : ""}
         </header>
@@ -102,7 +102,7 @@ export function mountLibrary(panel, editor, actions) {
           </form>
         </details>` : ""}
       </section>
-      ${plan ? `<details class="card volume-block plan-calendar" open><summary>每日安排</summary>
+      ${plan ? `<details class="volume-block plan-calendar" open><summary>每日安排</summary>
         <ol>${plan.days.map(day => {
           const done = day.words.filter(word => learned.has(word)).length;
           return `<li><time datetime="${day.date}">${dateLabel(day.date)}</time>
@@ -110,7 +110,7 @@ export function mountLibrary(panel, editor, actions) {
             ${day.words.length > done ? `<button type="button" class="text-button" data-plan-day="${day.date}" aria-label="背 ${dateLabel(day.date)} 的词">背这一天</button>` : ""}</li>`;
         }).join("")}</ol>
       </details>` : ""}
-      <details class="card volume-block volume-list"><summary>浏览词表</summary>
+      <details class="volume-block volume-list"><summary>浏览词表</summary>
         <input type="search" id="volume-query" aria-label="筛选词书" placeholder="按英文或中文筛选" value="${safe(query)}">
         <div id="volume-words">${wordRows()}</div>
       </details>`;
@@ -173,12 +173,12 @@ export function mountLibrary(panel, editor, actions) {
     if (!session) return;
     const entry = session.entries[session.index];
     if (!entry) {
-      content.innerHTML = `<section class="card volume-block"><h2>这次背词已结束</h2><p>${session.finished} 个词记为已学。</p><button class="primary" type="button" id="finish-volume">回到学习计划</button></section>`;
+      content.innerHTML = `<section class="volume-block"><h2>这次背词已结束</h2><p class="panel-message">${session.finished} 个词记为已学。</p><button class="primary" type="button" id="finish-volume">回到学习计划</button></section>`;
       if (focus) content.querySelector("button").focus();
       return;
     }
     content.innerHTML = `
-      <section class="card volume-block flash-block">
+      <section class="volume-block flash-block">
         <div class="quiz-head"><span>${dateLabel(session.date)}的任务</span><span>第 ${session.index + 1} / ${session.entries.length} 词</span></div>
         <progress class="quiz-progress" aria-label="背词进度" value="${session.index}" max="${session.entries.length}"></progress>
         <div class="quiz-prompt"><h2 class="word-display" lang="en">${safe(entry.word)}</h2><button class="icon-button" type="button" id="speak-volume" aria-label="朗读单词">${icon("sound")}</button></div>

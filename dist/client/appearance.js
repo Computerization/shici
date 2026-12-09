@@ -1,10 +1,10 @@
 import { isEnglish, normalizeWord } from "./words.js";
 
 const themes = {
-  charcoal: "炭黑",
-  ocean: "深海蓝",
-  plum: "烟紫",
-  ivory: "雾白",
+  charcoal: "Claude 炭夜",
+  ivory: "Claude 暖纸",
+  ocean: "深海石板",
+  plum: "暮色烟紫",
 };
 const avatars = [
   { id: "cat", name: "翻书猫", cost: 0 },

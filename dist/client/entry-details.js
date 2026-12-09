@@ -17,11 +17,12 @@ export function renderEntryDetails(entry, safe, definitions = []) {
     ${glosses.length ? glosses.join("") : `<p class="meaning-list">${safe(entry.meaning)}</p>`}
     ${entry.example ? `<p class="example-sentence" lang="en">${safe(entry.example)}</p>` : ""}
     <section class="memory-aids" aria-label="辅助记忆">
-      <div class="aid-heading"><h3>辅助记忆</h3><button class="text-button" type="button" data-entry-note="${safe(entry.word)}">${note ? "编辑我的助记" : "写一条助记"}</button></div>
-      ${root ? `<div><strong>词根与构词</strong><p>${safe(root)}</p></div>` : ""}
-      ${sound ? `<div><strong>中文谐音联想</strong><p>${safe(sound)}<small> · 发音以朗读为准</small></p></div>` : ""}
-      ${related.length ? `<div><strong>关联词</strong><div class="aid-links">${related.map(word => `<button class="chip" type="button" data-related-word="${safe(word)}">${safe(word)}</button>`).join("")}</div></div>` : ""}
-      ${note ? `<div><strong>我的助记</strong><p>${safe(note)}</p></div>` : ""}
-      ${aids ? "" : '<p class="muted">可以把你想到的词根、画面或联想记在这里。</p>'}
+      <div class="aid-heading"><h3>辅助记忆</h3><button class="text-button" type="button" data-entry-note="${safe(entry.word)}">${note ? "编辑助记" : "写一条助记"}</button></div>
+      ${aids ? `<dl class="aid-list">
+        ${root ? `<div class="aid-row"><dt>词根构词</dt><dd>${safe(root)}</dd></div>` : ""}
+        ${sound ? `<div class="aid-row"><dt>谐音联想</dt><dd>${safe(sound)} <small>· 发音以朗读为准</small></dd></div>` : ""}
+        ${related.length ? `<div class="aid-row"><dt>关联词</dt><dd class="aid-links">${related.map(word => `<button class="inline-term" type="button" data-related-word="${safe(word)}">${safe(word)}</button>`).join("")}</dd></div>` : ""}
+        ${note ? `<div class="aid-row"><dt>我的助记</dt><dd>${safe(note)}</dd></div>` : ""}
+      </dl>` : '<p class="muted">可以把你想到的词根、画面或联想记在这里。</p>'}
     </section>`;
 }

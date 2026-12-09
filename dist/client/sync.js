@@ -1,5 +1,7 @@
 const storageKey = "shici-sync-v1";
-const cloudAvailable = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && location.protocol === "https:";
+const cloudAvailable = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+  && !location.hostname.endsWith(".github.io")
+  && location.protocol === "https:";
 const invitation = "在其他设备用同一个 ChatGPT 账号打开拾词。启用后会同步生词、词书计划、联想图、查询、练习记录和装扮。";
 
 function readPreferences() {

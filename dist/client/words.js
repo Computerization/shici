@@ -93,11 +93,15 @@ function getShard(word) {
   const bucket = word.slice(0, 2).replace(/[^a-z].*$/, "");
   if (!shards.has(bucket)) {
     const request = fetch(new URL(`dictionary/${bucket}.gz`, import.meta.url))
-      .then(response => {
+      .then(async response => {
         if (response.status === 404) return {};
         if (!response.ok) throw new Error("无法读取词典");
-        const decoded = response.body.pipeThrough(new DecompressionStream("gzip"));
-        return new Response(decoded).json();
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+          const decoded = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
+          return new Response(decoded).json();
+        }
+        return JSON.parse(new TextDecoder().decode(bytes));
       })
       .catch(error => { shards.delete(bucket); throw error; });
     shards.set(bucket, request);

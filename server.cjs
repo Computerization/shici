@@ -17,6 +17,11 @@ const contentTypes = {
   ".md": "text/plain; charset=utf-8",
   ".jpg": "image/jpeg",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
   ".wasm": "application/wasm",
   ".gz": "application/gzip",
 };

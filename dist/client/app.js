@@ -247,6 +247,29 @@ function scrollToPanel(panel) {
   panel.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
+const sidebarPreference = "shici-sidebar-v1";
+const heroSection = $(".hero");
+const composerShell = $("#composer-shell");
+
+function setSidebarCollapsed(collapsed) {
+  if (collapsed) document.documentElement.dataset.sidebar = "collapsed";
+  else delete document.documentElement.dataset.sidebar;
+  try { localStorage.setItem(sidebarPreference, collapsed ? "collapsed" : "expanded"); } catch {}
+}
+
+function setHeroBusy(busy) {
+  heroSection?.classList.toggle("is-busy", Boolean(busy));
+}
+
+function focusLookup() {
+  if (location.hash && location.hash !== "#lookup") location.hash = "lookup";
+  requestAnimationFrame(() => {
+    const input = $("#lookup-input");
+    input?.focus();
+    input?.select();
+  });
+}
+
 function renderAppearance() {
   const { theme, avatar, frame } = state.appearance;
   document.documentElement.dataset.theme = theme;
@@ -254,6 +277,12 @@ function renderAppearance() {
   const topAvatar = $("#top-avatar");
   topAvatar.dataset.avatar = avatar;
   topAvatar.dataset.frame = frame;
+  const themeBtn = $("#theme-toggle");
+  if (themeBtn) {
+    const isLight = theme === "ivory";
+    themeBtn.setAttribute("aria-label", isLight ? "切换到深色炭夜模式" : "切换到浅色暖纸模式");
+    themeBtn.title = isLight ? "切换为深色 (炭夜)" : "切换为浅色 (暖纸)";
+  }
   const canvas = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
   $('meta[name="theme-color"]').content = canvas;
 }
@@ -261,8 +290,17 @@ function renderAppearance() {
 function renderCounts() {
   const count = state.words.length;
   const practiced = state.words.filter(entry => entry.attempts > 0).length;
+  const plan = dailyPlan(state.words, state.learning);
+  const dueTotal = plan.review.length + plan.fresh.length;
   $("#shelf-count").textContent = count;
   $("#top-count").textContent = count;
+  const bookBadge = $("#nav-book-badge");
+  if (bookBadge) bookBadge.textContent = count;
+  const dueBadge = $("#nav-due-badge");
+  if (dueBadge) {
+    dueBadge.textContent = dueTotal;
+    dueBadge.hidden = dueTotal === 0;
+  }
   $("#shelf-caption").textContent = `练习过 ${practiced} 个单词`;
   $("#shelf-progress").style.width = (count ? practiced / count * 100 : 0) + "%";
   $("#book-summary").textContent = `共 ${count} 个生词`;
@@ -313,6 +351,15 @@ function renderHistory() {
         </div>`;
       }).join("")
     : `<div class="history-empty">${icon("clock")}<span>查过的单词会显示在这里。</span></div>`;
+  const sidebarRecentSection = $("#sidebar-recent-section");
+  const sidebarRecent = $("#sidebar-recent");
+  if (sidebarRecentSection && sidebarRecent) {
+    sidebarRecentSection.hidden = !state.history.length;
+    sidebarRecent.innerHTML = state.history.slice(0, 6).map(entry => {
+      const word = safe(entry.word);
+      return `<button class="sidebar-recent-item" type="button" data-word="${word}" title="${word}"><span lang="en">${word}</span></button>`;
+    }).join("");
+  }
 }
 
 function renderResult() {
@@ -363,6 +410,7 @@ function saveEntry(entry) {
 }
 
 async function lookup(input) {
+  if (location.hash && location.hash !== "#lookup") location.hash = "lookup";
   const word = normalizeWord(input);
   const revision = ++lookupRevision;
   currentResult = null;
@@ -373,6 +421,7 @@ async function lookup(input) {
     scrollToPanel(lookupPanel);
     return;
   }
+  setHeroBusy(true);
   lookupPanel.innerHTML = `<p class="muted">正在查询 ${safe(word)}…</p>`;
   scrollToPanel(lookupPanel);
   try {
@@ -390,11 +439,13 @@ async function lookup(input) {
   } catch {
     if (revision !== lookupRevision) return;
     lookupPanel.innerHTML = `<p class="form-error">词典暂时无法加载。</p><button type="button" class="secondary" data-word="${safe(word)}">重试查询</button> <button type="button" class="secondary" data-edit="${safe(word)}">手动添加</button>`;
+  } finally {
+    if (revision === lookupRevision && !scan?.running) setHeroBusy(false);
   }
 }
 
 function emptyMarkup(symbol, heading, message, action, href) {
-  return `<div class="empty-state"><span class="tile-icon sage">${icon(symbol)}</span><h2>${heading}</h2><p>${message}</p><a class="primary" href="${href}">${action}</a></div>`;
+  return `<div class="empty-state"><h2>${heading}</h2><p>${message}</p><a class="primary" href="${href}">${action}</a></div>`;
 }
 
 function bookWordTier(entry) {
@@ -424,7 +475,6 @@ function renderBook() {
       <a href="#quiz" class="primary">${icon("practice")}考词练习</a>
     </div>
     <div class="tier-controls">
-      <div class="tier-heading"><h2>生词档位</h2><p>按累计答错次数分档，跳过也计一次。</p></div>
       <div class="tier-filters" role="group" aria-label="按生词档位筛选">${buttons}</div>
     </div>
     <ul class="book-list" id="book-list"></ul>`;
@@ -584,7 +634,7 @@ function startQuiz(entries, daily = false) {
 function renderQuiz(focus = false) {
   if (!quiz) {
     quizPanel.innerHTML = state.words.length
-      ? `<div class="empty-state"><span class="tile-icon sage">${icon("practice")}</span><h2>准备练习 ${state.words.length} 个生词</h2><p>每题填写一个中文释义，常见近义词和你添加的答案也可通过。</p><button type="button" class="primary" id="start-quiz">开始练习</button></div>`
+      ? `<div class="empty-state"><h2>准备练习 ${state.words.length} 个生词</h2><p>每题填写一个中文释义，常见近义词和你添加的答案也可通过。</p><button type="button" class="primary" id="start-quiz">开始练习</button></div>`
       : emptyMarkup("practice", "先收藏几个生词", "题目会从你的生词簿中抽取。", "去查单词", "#lookup");
     return;
   }
@@ -605,7 +655,7 @@ function renderQuiz(focus = false) {
   quizPanel.innerHTML = `<div class="quiz-inner">
     <div class="quiz-head"><span>英文 → 中文</span><span>第 ${index + 1} / ${deck.length} 题</span></div>
     <progress class="quiz-progress" aria-label="答题进度" max="${deck.length}" value="${answers.length}"></progress>
-    <div class="quiz-prompt"><span>请写出这个单词的一种中文释义</span><h2 class="word-display" lang="en">${safe(entry.word)}</h2></div>
+    <div class="quiz-prompt"><h2 class="word-display" lang="en">${safe(entry.word)}</h2></div>
     ${answer ? `
       <div class="quiz-result ${answer.correct ? "correct" : ""}" role="status"><strong>${answer.skipped ? "已跳过" : answer.correct ? "回答正确" : "与参考释义未匹配"}</strong>
         ${answer.text ? `<p>你的答案 · ${safe(answer.text)}</p>` : ""}
@@ -654,7 +704,7 @@ function reviewAnswer() {
 }
 
 function scanTitle() {
-  return `<div class="panel-heading"><h2 id="scan-title">图片识词结果</h2><button class="icon-button" type="button" id="close-scan" aria-label="关闭图片结果">${icon("close")}</button></div>`;
+  return `<div class="panel-heading"><h2 id="scan-title">图片识词</h2><button class="icon-button" type="button" id="close-scan" aria-label="关闭图片结果">${icon("close")}</button></div>`;
 }
 
 function renderScanResults() {
@@ -684,6 +734,7 @@ async function scanImage(file) {
   if (scan?.running) return;
   const revision = ++scanRevision;
   scan = { running: true };
+  setHeroBusy(true);
   scanPanel.hidden = false;
   scanPanel.innerHTML = `${scanTitle()}<div class="scan-status" role="status"><p class="panel-message" id="scan-status-text">正在准备英语识别模型…</p><progress aria-label="识别进度" id="scan-progress" max="1"></progress></div>`;
   scrollToPanel(scanPanel);
@@ -701,6 +752,8 @@ async function scanImage(file) {
     if (scanRevision !== revision) return;
     scan = null;
     scanPanel.innerHTML = `${scanTitle()}<p class="form-error">这张图片暂时无法识别。请换一张清晰图片，或直接输入单词。</p>`;
+  } finally {
+    if (scanRevision === revision) setHeroBusy(false);
   }
 }
 
@@ -782,7 +835,42 @@ uploadActions.addEventListener("dragleave", event => {
 uploadActions.addEventListener("drop", event => {
   event.preventDefault();
   uploadActions.classList.remove("dragover");
+  composerShell?.classList.remove("dragover");
   scanImage(event.dataTransfer.files[0]);
+});
+if (composerShell) {
+  composerShell.addEventListener("dragover", event => {
+    event.preventDefault();
+    composerShell.classList.add("dragover");
+  });
+  composerShell.addEventListener("dragleave", event => {
+    if (!composerShell.contains(event.relatedTarget)) composerShell.classList.remove("dragover");
+  });
+  composerShell.addEventListener("drop", event => {
+    if (uploadActions.contains(event.target)) return;
+    event.preventDefault();
+    composerShell.classList.remove("dragover");
+    scanImage(event.dataTransfer.files[0]);
+  });
+}
+
+$("#sidebar-collapse")?.addEventListener("click", () => setSidebarCollapsed(true));
+$("#sidebar-expand")?.addEventListener("click", () => setSidebarCollapsed(false));
+$("#quick-lookup-btn")?.addEventListener("click", focusLookup);
+$("#theme-toggle")?.addEventListener("click", () => {
+  const theme = state.appearance.theme === "ivory" ? "charcoal" : "ivory";
+  if (saveAppearance({ ...state.appearance, theme })) {
+    if (location.hash === "#today") renderToday();
+    if (location.hash === "#looks") renderWardrobe();
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+  event.preventDefault();
+  focusLookup();
 });
 
 document.addEventListener("click", event => {
@@ -969,6 +1057,7 @@ setInterval(() => {
   void refreshHabits();
 }, 45_000);
 
+if (storedValue(sidebarPreference) === "collapsed") document.documentElement.dataset.sidebar = "collapsed";
 renderCounts();
 renderHistory();
 route();
