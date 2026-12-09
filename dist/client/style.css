@@ -230,6 +230,48 @@ body {
 
 body {
   min-width: 300px;
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-wallpaper="true"] body::before {
+  content: "";
+  position: fixed;
+  inset: calc(-1 * var(--wallpaper-blur, 0px) - 8px);
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--custom-wallpaper-image);
+  background-size: cover;
+  background-position: center;
+  opacity: var(--wallpaper-opacity, 0.28);
+  filter: blur(var(--wallpaper-blur, 0px));
+  transform: translateZ(0);
+}
+
+:root[data-wallpaper="true"] #main {
+  background: transparent;
+}
+
+:root[data-wallpaper="true"] .sidebar {
+  background: color-mix(in srgb, var(--rail) 78%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+:root[data-wallpaper="true"] .topbar {
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+:root[data-wallpaper="true"] .composer {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+:root[data-wallpaper="true"] .look-label {
+  background: color-mix(in srgb, var(--paper) 74%, transparent);
 }
 
 button,
@@ -2076,8 +2118,38 @@ textarea {
   gap: 6px;
 }
 
-.association-editor input {
-  width: 100%;
+.file-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.file-picker-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+input[type="file"]::file-selector-button {
+  height: 33px;
+  padding: 0 13px;
+  margin-right: 10px;
+  border-radius: 7px;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.855rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--hover);
 }
 
 .association-editor img,
@@ -2168,6 +2240,13 @@ textarea {
 :is([data-avatar="dragon"], [data-art="dragon"]) { --portrait-position: 33.333333% 100%; }
 :is([data-avatar="cloud"], [data-art="cloud"]) { --portrait-position: 66.666667% 100%; }
 :is([data-avatar="leopard"], [data-art="leopard"]) { --portrait-position: 100% 100%; }
+
+.avatar[data-avatar="custom"] .avatar-portrait::before,
+.portrait-art[data-art="custom"]::before {
+  background-image: var(--custom-avatar-image);
+  background-size: cover;
+  background-position: center;
+}
 
 .avatar[data-frame]:not([data-frame="plain"]) {
   background: transparent;
@@ -2408,6 +2487,95 @@ textarea {
   color: var(--accent);
 }
 
+/* Custom Avatar & Wallpaper Import Controls */
+.custom-media-section {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.custom-media-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+  padding-top: 22px;
+  border-top: 1px solid var(--rule);
+}
+
+.custom-media-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.custom-media-head h2 {
+  margin-bottom: 0;
+}
+
+.custom-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-media-empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.wallpaper-editor {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.wallpaper-thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--field);
+  background-image: var(--custom-wallpaper-image);
+  background-size: cover;
+  background-position: center;
+}
+
+.wallpaper-controls {
+  display: grid;
+  gap: 14px;
+  max-width: 360px;
+}
+
+.range-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+}
+
+.range-field span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.range-field strong {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.range-field input[type="range"] {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 /* =========================================================
    Dialogs & Toast
    ========================================================= */
@@ -2615,7 +2783,8 @@ textarea {
   .scan-layout,
   .library-layout,
   .study-fields,
-  .plan-fields {
+  .plan-fields,
+  .wallpaper-editor {
     grid-template-columns: 1fr;
   }
 

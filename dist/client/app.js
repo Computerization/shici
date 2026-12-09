@@ -62,7 +62,7 @@ const library = mountLibrary($("#wordbooks-panel"), $("#library-dialog"), {
     $("#editor-mnemonic").focus();
   },
 });
-const renderWardrobe = mountWardrobe($("#wardrobe-panel"), $("#wardrobe-dialog"), () => state.appearance, saveAppearance);
+const renderWardrobe = mountWardrobe($("#wardrobe-panel"), $("#wardrobe-dialog"), () => state.appearance, saveAppearance, toast);
 
 function storedValue(name) {
   try { return localStorage.getItem(name); } catch { return null; }
@@ -271,9 +271,23 @@ function focusLookup() {
 }
 
 function renderAppearance() {
-  const { theme, avatar, frame } = state.appearance;
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.pure = state.learning.settings.pure;
+  const { theme, avatar, frame, customAvatar, customWallpaper, wallpaperOpacity, wallpaperBlur } = state.appearance;
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.dataset.pure = state.learning.settings.pure;
+  if (customAvatar) root.style.setProperty("--custom-avatar-image", `url("${customAvatar}")`);
+  else root.style.removeProperty("--custom-avatar-image");
+  if (customWallpaper) {
+    root.dataset.wallpaper = "true";
+    root.style.setProperty("--custom-wallpaper-image", `url("${customWallpaper}")`);
+    root.style.setProperty("--wallpaper-opacity", ((wallpaperOpacity ?? 28) / 100).toFixed(2));
+    root.style.setProperty("--wallpaper-blur", `${wallpaperBlur ?? 0}px`);
+  } else {
+    delete root.dataset.wallpaper;
+    root.style.removeProperty("--custom-wallpaper-image");
+    root.style.removeProperty("--wallpaper-opacity");
+    root.style.removeProperty("--wallpaper-blur");
+  }
   const topAvatar = $("#top-avatar");
   topAvatar.dataset.avatar = avatar;
   topAvatar.dataset.frame = frame;
@@ -283,7 +297,7 @@ function renderAppearance() {
     themeBtn.setAttribute("aria-label", isLight ? "切换到深色炭夜模式" : "切换到浅色暖纸模式");
     themeBtn.title = isLight ? "切换为深色 (炭夜)" : "切换为浅色 (暖纸)";
   }
-  const canvas = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
+  const canvas = getComputedStyle(root).getPropertyValue("--paper").trim();
   $('meta[name="theme-color"]').content = canvas;
 }
 
@@ -663,7 +677,7 @@ function renderQuiz(focus = false) {
       </div>
       <div class="quiz-actions"><button class="primary" id="next-quiz" type="button">${index + 1 === deck.length ? "查看结果" : "下一题"}</button>
       ${!answer.correct && !answer.skipped ? '<button class="secondary" id="accept-quiz" type="button">认作正确并记住答案</button>' : ""}</div>`
-      : `${association ? `<details class="quiz-association"><summary>查看联想图</summary><img src="${association}" alt="这个单词的联想图"></details>` : ""}<form class="quiz-form" id="quiz-form"><label for="quiz-answer">你的答案</label><textarea id="quiz-answer" rows="2" maxlength="400" required placeholder="输入中文释义"></textarea>
+      : `${association ? `<details class="quiz-association"><summary>查看联想图</summary><img src="${association}" alt="这个单词的联想图"></details>` : ""}<form class="quiz-form" id="quiz-form"><label for="quiz-answer">你的答案</label><textarea id="quiz-answer" rows="2" maxlength="400" required></textarea>
         <div class="quiz-actions"><button class="primary" type="submit">提交答案</button><button class="secondary" id="skip-quiz" type="button">跳过</button></div></form>`}
     </div>`;
   if (focus) $(answer ? "#next-quiz" : "#quiz-answer")?.focus();
@@ -764,6 +778,7 @@ $("#lookup-form").addEventListener("submit", event => {
 $("#word-form").addEventListener("submit", editWord);
 $("#close-dialog").addEventListener("click", () => editor.close());
 $("#add-word").addEventListener("click", () => openEditor());
+$("#choose-editor-image")?.addEventListener("click", () => $("#editor-image").click());
 $("#editor-image").addEventListener("change", event => {
   const input = event.target;
   void attachAssociation(input.files[0]);

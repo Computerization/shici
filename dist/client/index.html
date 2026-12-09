@@ -193,14 +193,18 @@
       <label for="editor-word">英文单词或短语</label>
       <input id="editor-word" maxlength="100" autocomplete="off" required>
       <label for="editor-meaning">中文释义</label>
-      <textarea id="editor-meaning" rows="3" maxlength="400" required placeholder="例如：有韧性的；能恢复的"></textarea>
-      <label for="editor-aliases">也可接受的答案 <span class="muted">（选填）</span></label>
-      <input id="editor-aliases" maxlength="400" placeholder="用逗号或分号分隔">
+      <textarea id="editor-meaning" rows="3" maxlength="400" required></textarea>
+      <label for="editor-aliases">也可接受的答案 <span class="muted">（选填，逗号或分号分隔）</span></label>
+      <input id="editor-aliases" maxlength="400">
       <label for="editor-mnemonic">我的助记 <span class="muted">（选填）</span></label>
       <input id="editor-mnemonic" maxlength="240">
       <div class="association-editor">
         <label for="editor-image">初学联想图 <span class="muted">（选填）</span></label>
-        <input type="file" id="editor-image" accept="image/png,image/jpeg,image/webp">
+        <div class="file-picker">
+          <input type="file" id="editor-image" class="sr-only" accept="image/png,image/jpeg,image/webp">
+          <button type="button" class="secondary" id="choose-editor-image"><svg aria-hidden="true"><use href="#i-image"></use></svg>选择图片</button>
+          <span class="file-picker-hint">PNG、JPG 或 WEBP</span>
+        </div>
         <div id="editor-image-preview" hidden>
           <img id="editor-thumbnail" alt="当前选择的联想图">
           <button type="button" class="text-button" id="remove-association">移除图片</button>
@@ -218,11 +222,15 @@
         <button type="button" id="close-library-editor" class="icon-button" aria-label="关闭"><svg><use href="#i-close"></use></svg></button>
       </div>
       <label for="library-name">词书名称</label>
-      <input id="library-name" name="name" maxlength="60" required placeholder="例如 SAT 高频词">
-      <label for="library-file">导入 PDF、TXT 或 CSV <span class="muted">（选填）</span></label>
-      <input type="file" id="library-file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv">
+      <input id="library-name" name="name" maxlength="60" required>
+      <label for="library-file">导入词表文件 <span class="muted">（选填）</span></label>
+      <div class="file-picker">
+        <input type="file" id="library-file" class="sr-only" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv">
+        <button type="button" class="secondary" id="choose-library-file"><svg aria-hidden="true"><use href="#i-upload"></use></svg>选择文件</button>
+        <span class="file-picker-hint" id="library-file-name">PDF、TXT 或 CSV</span>
+      </div>
       <label for="library-draft">词表</label>
-      <textarea id="library-draft" rows="7" required aria-describedby="draft-hint" placeholder="resilient&#10;tenuous, 薄弱的"></textarea>
+      <textarea id="library-draft" rows="7" required aria-describedby="draft-hint"></textarea>
       <p class="settings-note" id="draft-hint">每行一个英文词，可用逗号或制表符接中文释义。</p>
       <p id="library-file-status" class="panel-message" role="status"></p>
       <button type="submit" class="primary">保存词书</button>

@@ -8,6 +8,8 @@ export function mountLibrary(panel, editor, actions) {
   const { getBooks, commit, commitLearning, safe, icon, resolve, contains, editNote, save, speak, toast } = actions;
   const form = editor.querySelector("form");
   const fileInput = editor.querySelector("#library-file");
+  const fileButton = editor.querySelector("#choose-library-file");
+  const fileNameLabel = editor.querySelector("#library-file-name");
   const draft = editor.querySelector("#library-draft");
   const fileStatus = editor.querySelector("#library-file-status");
   const detailsDialog = document.querySelector("#volume-detail-dialog");
@@ -34,6 +36,7 @@ export function mountLibrary(panel, editor, actions) {
     pendingFile = false;
     form.reset();
     fileStatus.textContent = "";
+    if (fileNameLabel) fileNameLabel.textContent = "PDF、TXT 或 CSV";
     editor.showModal();
   }
 
@@ -228,11 +231,13 @@ export function mountLibrary(panel, editor, actions) {
     const button = event.target.closest("button");
     if (button) handleEntryAction(button, dialogDetails);
   });
+  fileButton?.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files[0];
     if (!file) return;
     const revision = ++fileRevision;
     pendingFile = true;
+    if (fileNameLabel) fileNameLabel.textContent = file.name;
     fileStatus.textContent = "正在读取文件…";
     try {
       if (file.size > 30 * 1024 * 1024) throw Error("请选择小于 30 MB 的词表文件。");
